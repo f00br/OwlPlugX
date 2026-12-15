@@ -56,7 +56,7 @@ public class PackageBundle {
   // ColumnDefault backfills existing rows (NOT NULL int column) when added via ALTER TABLE.
   @Column(name = "bundle_order")
   @ColumnDefault("0")
-  private int order;
+  private int bundleOrder;
   @ColumnDefault("0")
   private int downloadCount;
   @ColumnDefault("false")
@@ -137,11 +137,11 @@ public class PackageBundle {
   }
 
   public int getOrder() {
-    return order;
+    return bundleOrder;
   }
 
   public void setOrder(int order) {
-    this.order = order;
+    this.bundleOrder = order;
   }
 
   public List<String> getTargets() {

@@ -35,7 +35,7 @@
                             <FontIcon iconLiteral="mdi2p-power-plug-outline" />
                         </graphic>
                     </Tab>
-                    <Tab text="Explore" closable="false">
+                    <Tab text="My Library" closable="false">
                         <graphic>
                             <FontIcon iconLiteral="mdi2c-compass-outline" />
                         </graphic>
@@ -82,7 +82,7 @@
                                 <Tab closable="false" text="Plugins">
                                     <fx:include fx:id="pluginView" source="plugins/PluginsView.fxml"/>
                                 </Tab>
-                                <Tab closable="false" text="Explore">
+                                <Tab closable="false" text="My Library">
                                     <fx:include fx:id="exploreView" source="explore/ExploreView.fxml"/>
                                 </Tab>
                                 <Tab closable="false" text="Projects">

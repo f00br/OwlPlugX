@@ -35,7 +35,7 @@
             <Button fx:id="scanPluginsButton" text="Scan Plugins">
                 <graphic><FontIcon iconLiteral="mdi2s-sync" iconSize="14"/></graphic>
             </Button>
-            <Button fx:id="exploreButton" text="Explore">
+            <Button fx:id="exploreButton" text="My Library">
                 <graphic><FontIcon iconLiteral="mdi2c-compass-outline" iconSize="14"/></graphic>
             </Button>
             <Button fx:id="syncProjectsButton" text="Sync Projects">

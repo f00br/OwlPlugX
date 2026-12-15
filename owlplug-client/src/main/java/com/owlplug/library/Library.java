@@ -1,0 +1,281 @@
+package com.owlplug.library;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.*;
+import java.net.*;
+import java.nio.channels.FileChannel;
+import java.nio.file.*;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.*;
+import java.util.function.Consumer;
+import java.util.regex.Pattern;
+import java.util.zip.*;
+import org.jsoup.Jsoup;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static java.nio.file.StandardOpenOption.*;
+
+/** One transaction per new snapshot. Published snapshots are never modified in place. */
+public final class Library {
+  static final ObjectMapper JSON = new ObjectMapper();
+  static String now() { return Instant.now().toString(); }
+  static String id() { return UUID.randomUUID().toString(); }
+
+  public static class Card {
+    public String id = id(), title = "", url = "", note = "", quote = "", tags = "", project = "",
+        saved = now(), author = "", description = "", version = "", image = "", demo = "", status = "",
+        fetch = "pending", updated = "", category = "", installed = "", document = "";
+    public boolean edited, favorite, watch, owned;
+    public Set<String> links = new LinkedHashSet<>(), components = new LinkedHashSet<>();
+    public List<String> history = new ArrayList<>();
+    public Map<String,String> facts = new LinkedHashMap<>();
+    public String label() { return title.isBlank() ? url : title; }
+    public String searchable() {
+      return String.join(" ", label(), url, note, quote, tags, project, author, description, version,
+          category, installed, status, links.toString(), history.toString(), facts.toString()).toLowerCase(Locale.ROOT);
+    }
+  }
+  public static class Row {
+    public String raw = "", key = "", state = "", card = "", title = "", quote = "", note = "";
+    public boolean selected;
+  }
+  public static class Batch {
+    public String id = id(), name = "", time = now(), state = "pending";
+    public List<Row> rows = new ArrayList<>();
+    public String toString() { return time.substring(0,16).replace("T"," ")+"  "+name+" · "+rows.size()+" · "+state; }
+  }
+  public static class Source {
+    public String url = "", success = "", error = "", etag = "", modified = "", selector = "";
+    public long next;
+    public int minutes = 360;
+    public boolean paused;
+  }
+  public static class News {
+    public String title = "", url = "", date = "", source = "", seen = now(), author = "";
+    public boolean read, hidden;
+  }
+  public static class Data {
+    public int schema = 1;
+    public Map<String,Card> cards = new LinkedHashMap<>();
+    public Map<String,Batch> batches = new LinkedHashMap<>();
+    public Map<String,News> feed = new LinkedHashMap<>();
+    public Map<String,Source> sources = new LinkedHashMap<>();
+    public Map<String,String> searches = new LinkedHashMap<>();
+    public boolean enrich;
+  }
+  private static final Pattern SECRET = Pattern.compile(
+      "(?i)(?:[?&#;]|^)[^=&#;]*(?:token|secret|passw?o?r?d?|auth|session|credential|signature|api.?key|access.?key|code|sig|jwt|key|ticket|cookie)[^=&#;]*=|://[^/\\s]*@");
+  static boolean sensitive(String raw) {
+    try {
+      return SECRET.matcher(URLDecoder.decode(raw, UTF_8)).find();
+    } catch (Exception invalid) { return true; }
+  }
+  // Preserve fragment and meaningful query parameters including individual forum posts.
+  static String key(String raw) {
+    try {
+      URI u = URI.create(raw.strip());
+      String scheme = u.getScheme().toLowerCase(Locale.ROOT);
+      if (!Set.of("http","https").contains(scheme) || u.getRawAuthority()==null
+          || u.getRawAuthority().contains("@") || raw.contains("\\") || raw.length()>8192) return "";
+      URL url = u.toURL();
+      String host = IDN.toASCII(url.getHost(), IDN.USE_STD3_ASCII_RULES).toLowerCase(Locale.ROOT);
+      if (host.isBlank() || url.getPort()>65535 || host.contains("%")) return "";
+      String q = u.getRawQuery()==null ? "" : String.join("&", Arrays.stream(u.getRawQuery().split("&"))
+          .filter(v -> !v.matches("(?i)(utm_\\w+|fbclid|gclid)=.*")).toList());
+      return scheme+"://"+host+(url.getPort()==-1 || url.getPort()==url.getDefaultPort() ? "" : ":"+url.getPort())
+          +(u.getRawPath().isEmpty()?"/":u.getRawPath())+(q.isEmpty()?"":"?"+q)
+          +(u.getRawFragment()==null?"":"#"+u.getRawFragment());
+    } catch (Exception invalid) { return ""; }
+  }
+
+  final Path root, file;
+  private volatile Data data;
+  Data view() { return data; }
+
+  Library(Path root) throws IOException {
+    this.root = Files.createDirectories(root);
+    file = root.resolve("library.json");
+    data = Files.exists(file) ? decode(Files.readAllBytes(file)) : new Data();
+    for (Batch b : data.batches.values()) if ("pending".equals(b.state)) finish(b.id);
+  }
+  private static Data decode(byte[] input) throws IOException {
+    if (JSON.readTree(input).path("schema").asInt()!=1) throw new IOException("Unknown schema");
+    Data d = JSON.readValue(input, Data.class);
+    for (var e : d.cards.entrySet()) {
+      Card c = e.getValue();
+      if (!e.getKey().equals(c.id) || (!c.url.isEmpty() && key(c.url).isEmpty())) throw new IOException("Invalid card");
+    }
+    for (Batch batch : d.batches.values()) for (Row r : batch.rows) {
+      if (!r.card.isEmpty() && !d.cards.containsKey(r.card)) throw new IOException("Broken reference");
+    }
+    return d;
+  }
+  static void atomic(Path path, byte[] bytes) throws IOException {
+    Path tmp = Files.createTempFile(path.toAbsolutePath().getParent(),"opx-", ".part");
+    try {
+      Files.write(tmp,bytes);
+      try (FileChannel ch=FileChannel.open(tmp,WRITE)) { ch.force(true); }
+      Files.move(tmp,path,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);
+    } finally { Files.deleteIfExists(tmp); }
+  }
+  synchronized void change(Consumer<Data> operation) throws IOException {
+    Data next = JSON.convertValue(data,Data.class);
+    operation.accept(next);
+    byte[] bytes = JSON.writeValueAsBytes(next);
+    if (Files.exists(file)) backup(false);
+    atomic(file,bytes);
+    data = next;
+  }
+  synchronized void backup(boolean force) throws IOException {
+    Path dir = Files.createDirectories(root.resolve("backups"));
+    try (var stream=Files.list(dir)) {
+      var previous = stream.filter(p->p.toString().endsWith(".json")).sorted(Comparator.reverseOrder()).toList();
+      if (!force && !previous.isEmpty() && System.currentTimeMillis()-Files.getLastModifiedTime(previous.getFirst()).toMillis()<3600000) return;
+      atomic(dir.resolve(System.currentTimeMillis()+".json"),portable());
+      for (int i=9;i<previous.size();i++) Files.deleteIfExists(previous.get(i));
+    }
+  }
+  static List<String> parse(String input) throws IOException {
+    String text = input.replaceFirst("^\uFEFF","");
+    if (text.stripLeading().startsWith("<") && text.toLowerCase(Locale.ROOT).contains("href")) {
+      return Jsoup.parse(text).select("a[href]").eachAttr("href");
+    }
+    if (text.stripLeading().startsWith("{") || text.stripLeading().startsWith("[")) {
+      var tree=JSON.readTree(text);
+      var urls=tree.isArray()?tree:tree.path("urls");
+      if (!urls.isArray()) throw new IOException("Expected urls array");
+      List<String> lines=new ArrayList<>();
+      for (var url:urls) lines.add(url.isTextual()?url.asText():url.path("url").asText(url.toString()));
+      return lines;
+    }
+    return text.lines().toList();
+  }
+  static Map<String,String> index(Data d) {
+    Map<String,String> map = new HashMap<>();
+    for (Card c:d.cards.values()) {
+      if (!c.url.isBlank()) map.put(key(c.url),c.id);
+      for (String url:c.links) map.put(key(url),c.id);
+    }
+    return map;
+  }
+  Batch preview(String name, List<String> lines) {
+    Batch b = new Batch();
+    b.name = name;
+    var known=index(data);
+    Set<String> seen = new HashSet<>(), keys = new HashSet<>();
+    for (String line:lines) {
+      Row r=new Row();
+      r.raw=line;
+      r.key=key(line);
+      r.state=sensitive(line)?"private":r.key.isEmpty()?"invalid":!seen.add(line)?"duplicate":
+          known.containsKey(r.key)?"existing":!keys.add(r.key)?"alias":"new";
+      r.selected=!r.key.isEmpty() && !"private".equals(r.state);
+      b.rows.add(r);
+    }
+    return b;
+  }
+  synchronized void stage(Batch batch) throws IOException {
+    if (data.batches.containsKey(batch.id)) return;
+    backup(true);
+    change(d->d.batches.put(batch.id,JSON.convertValue(batch,Batch.class)));
+  }
+  synchronized Batch save(Batch batch) throws IOException {
+    stage(batch);
+    return finish(batch.id);
+  }
+  private Batch finish(String id) throws IOException {
+    if (!"pending".equals(data.batches.get(id).state)) return data.batches.get(id);
+    change(d->{
+      var known=index(d);
+      Batch b=d.batches.get(id);
+      for (Row r:b.rows) {
+        if (sensitive(r.raw)) { r.state="private"; continue; }
+        r.key=key(r.raw);
+        if (r.key.isEmpty()) { r.state="invalid"; continue; }
+        if (!r.selected) { r.state="skipped"; continue; }
+        Card c=d.cards.get(known.get(r.key));
+        if (c==null) {
+          c=new Card();
+          c.url=r.raw.strip();
+          c.title=r.title;
+          c.note=r.note;
+          c.quote=r.quote;
+          d.cards.put(c.id,c);
+          known.put(r.key,c.id);
+          r.state="saved";
+        } else if (!"duplicate".equals(r.state)) r.state="existing";
+        r.card=c.id;
+        c.links.add(r.raw.strip());
+      }
+      b.state="saved";
+    });
+    return data.batches.get(id);
+  }
+  void undo(String id) throws IOException {
+    change(d->{
+      Batch b=d.batches.get(id);
+      if (b==null || !"saved".equals(b.state)) return;
+      Set<String> keep = new HashSet<>();
+      for (Batch other:d.batches.values()) if (b!=other)
+        for (Row row:other.rows) keep.add(row.card);
+      for (Row r:b.rows) {
+        Card c=d.cards.get(r.card);
+        if (c!=null && !c.edited && !keep.contains(c.id)) d.cards.remove(c.id);
+        r.card="";
+      }
+      b.state="undone";
+    });
+  }
+  static String lines(Batch b) {
+    return String.join("\n", b.rows.stream().map(r->sensitive(r.raw)?"[private]":r.raw).toList());
+  }
+  byte[] portable() throws IOException {
+    Data export = JSON.convertValue(data,Data.class);
+    for (Batch b:export.batches.values()) for (Row r:b.rows)
+      if (sensitive(r.raw)) { r.raw="[private]"; r.key=""; r.title=r.note=r.quote=""; }
+    return JSON.writeValueAsBytes(export);
+  }
+  static String digest(byte[] payload) throws IOException {
+    try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(payload)); }
+    catch (Exception ex) { throw new IOException(ex); }
+  }
+  void archive(Path target) throws IOException {
+    byte[] payload=portable();
+    var bytes=new ByteArrayOutputStream();
+    try (var zip=new ZipOutputStream(bytes)) {
+      zip.putNextEntry(new ZipEntry("library.json")); zip.write(payload); zip.closeEntry();
+      zip.putNextEntry(new ZipEntry("SHA256")); zip.write(digest(payload).getBytes(UTF_8)); zip.closeEntry();
+    }
+    atomic(target,bytes.toByteArray());
+  }
+  synchronized void restore(Path source) throws IOException {
+    if (source.toAbsolutePath().normalize().equals(file.toAbsolutePath().normalize())) throw new IOException();
+    byte[] bytes;
+    try (var stream=new BufferedInputStream(Files.newInputStream(source))) {
+      stream.mark(4);
+      boolean compressed=stream.read()=='P';
+      stream.reset();
+      if (compressed) {
+        try (var zip=new ZipInputStream(stream)) {
+          if (!"library.json".equals(zip.getNextEntry().getName())) throw new IOException();
+          bytes=zip.readNBytes(100_000_000);
+          if (zip.getNextEntry()==null || !digest(bytes).equals(new String(zip.readNBytes(65),UTF_8))) throw new IOException();
+        }
+      } else bytes=stream.readNBytes(100_000_000);
+    }
+    Data next=decode(bytes);
+    backup(true);
+    atomic(file,JSON.writeValueAsBytes(next));
+    data=next;
+  }
+  static String csv(String value) {
+    if (value.stripLeading().matches("(?s)^[=+@-].*")) value="'"+value;
+    return "\""+value.replace("\"","\"\"")+"\"";
+  }
+  byte[] csv() {
+    StringBuilder out=new StringBuilder("\uFEFFid,title,url,note,tags,project,saved\r\n");
+    for (Card c:data.cards.values()) out.append(String.join(",",c.id,csv(c.title),csv(c.url),
+        csv(c.note),csv(c.tags),csv(c.project),c.saved)).append("\r\n");
+    return out.toString().getBytes(UTF_8);
+  }
+}

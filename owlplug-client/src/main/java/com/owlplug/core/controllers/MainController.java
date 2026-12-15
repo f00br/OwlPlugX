@@ -152,6 +152,10 @@ public class MainController extends BaseController {
    */
   public void dispatchPostInitialize() {
 
+    var librarySlot = tabPaneContent.getTabs().get(EXPLORE_TAB_INDEX);
+    var registries = librarySlot.getContent();
+    librarySlot.setContent(null);
+    librarySlot.setContent(com.owlplug.library.LibraryPane.create(registries, pluginService));
     boolean firstLaunch = this.getPreferences().getBoolean(Prefs.App.FIRST_LAUNCH, true);
     if (!this.applicationMonitor.isPreviousExecutionSafelyTerminated()) {
       log.info("Previous execution not terminated safely, opening crash recovery dialog");
