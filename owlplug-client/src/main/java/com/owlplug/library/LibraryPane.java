@@ -71,6 +71,8 @@ public final class LibraryPane extends BorderPane {
     });
     tabs.getTabs().addAll(2,List.of(new Tab("Лента",discovery.feed()),watch,new Tab("Источники",discovery.setup())));
     backups();
+    tools.getChildren().addAll(new Separator(),heading("Предложения агента"),
+        button("Проверить очередь агента",this::proposal));
     if(plugins!=null) tools.getChildren().addAll(new Separator(),heading("Плагины"),
         wrap("Используется последний индекс Plugins. Компоненты без устойчивого идентификатора пропускаются."),
         flow(button("Перепроверить связи",()->syncInstalled(false)),button("Добавить из индекса",()->{
@@ -257,6 +259,19 @@ public final class LibraryPane extends BorderPane {
     }
     if (!c.demo.isBlank()) nodes.add(button("Демо",()->open(c.demo)));
     if(plugins!=null) nodes.add(button("Связать с компонентом…",()->bindComponent(c)));
+    nodes.add(button("Добавить руководство…",()->{
+      var file=choose(false,""); if (file==null) return;
+      var dialog=new Dialog<ButtonType>(); dialog.initOwner(getScene().getWindow());
+      var source=field("Источник, издатель или URL"); var version=field("Версия документа"); var lang=field("Язык");
+      dialog.setHeaderText("Локальная копия PDF, HTML или Markdown");
+      dialog.getDialogPane().setContent(column(source,version,lang));
+      dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK,ButtonType.CANCEL);
+      if (dialog.showAndWait().orElse(ButtonType.CANCEL)==ButtonType.OK) {
+        db.attach(c.id,file,source.getText(),version.getText(),lang.getText()); refresh();
+      }
+    }));
+    for (var m:c.manuals) nodes.add(wrap(m.file()+" · "+m.version()+" · "+m.language()+" · "+m.source()
+        +(Files.isRegularFile(db.root.resolve("documents").resolve(m.sha256()))?"":" · отсутствует файл")));
     var log=new VBox(6,wrap(c.saved+" · "+c.fetch));
     c.facts.forEach((k,v)->{ if(!v.isBlank()) log.getChildren().add(wrap(k+" · "+v)); });
     for (Batch b:db.view().batches.values()) for (Row r:b.rows)
@@ -290,7 +305,7 @@ public final class LibraryPane extends BorderPane {
     VBox.setVgrow(preview,Priority.ALWAYS);
     Button commit=button("Сохранить выбранные",()->{
       if (draft==null) return;
-      if (!"Markdown".equals(draft.name)) draft.name=workspace.getText().isBlank()?"Vivaldi":workspace.getText();
+      if (!Set.of("Markdown","MCP").contains(draft.name)) draft.name=workspace.getText().isBlank()?"Vivaldi":workspace.getText();
       var saved=db.save(draft);
       input.clear(); preview.getItems().clear(); draft=null; summary.setText(""); domains.setText(""); refresh(); batches.setValue(saved);
       tabs.getSelectionModel().select(0);
@@ -333,6 +348,30 @@ public final class LibraryPane extends BorderPane {
       +" · Уже есть "+counts.getOrDefault("existing",0L)+" · Проблемы "+(counts.getOrDefault("invalid",0L)+counts.getOrDefault("private",0L)));
     domains.setText("Доменов "+hosts.size()+"   "+String.join("   ",hosts.stream().limit(6).toList()));
     domains.setTooltip(new Tooltip(String.join("\n",hosts)));
+  }
+  void proposal() throws IOException {
+    var folder=db.root.resolve("inbox");
+    if (Files.isDirectory(folder) && !Files.isSymbolicLink(folder)) try(var files=Files.list(folder)) {
+      for (Path p:files.sorted().toList()) {
+        String uid=p.getFileName().toString().replaceFirst("[.]json$","");
+        if (!uid.matches("[0-9a-f-]{36}") || db.view().batches.containsKey(uid)
+            || Files.isSymbolicLink(p) || !Files.isRegularFile(p) || Files.size(p)>100000) continue;
+        var json=JSON.readTree(Files.readAllBytes(p));
+        var url=json.path("urls").path(0).asText();
+        if (key(url).isBlank() || sensitive(url)) continue;
+        input.clear();
+        draft=db.preview("MCP",List.of(url)); draft.id=uid;
+        var item=draft.rows.getFirst(); item.note=json.path("note").asText();
+        item.meta.put("tags",json.path("tags").asText());
+        item.meta.put("project",json.path("project").asText());
+        item.meta.put("mode","offline");
+        preview.getItems().setAll(draft.rows); summarize();
+        domains.setText("Предложение агента · "+item.note+" · "+item.meta.get("tags")+" · "+item.meta.get("project"));
+        tabs.getSelectionModel().select(1);
+        return;
+      }
+    }
+    info.setText("Новых предложений нет");
   }
   public void syncInstalled(boolean create) {
     if(!create && db.view().cards.values().stream().noneMatch(c->!c.components.isEmpty())) return;

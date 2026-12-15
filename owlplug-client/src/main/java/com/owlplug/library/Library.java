@@ -21,7 +21,9 @@ public final class Library {
   static String now() { return Instant.now().toString(); }
   static String id() { return UUID.randomUUID().toString(); }
 
+  public record Manual(String sha256,String file,String source,String version,String language,String added) {}
   public static class Card {
+    public List<Manual> manuals=new ArrayList<>();
     public String id = id(), title = "", url = "", note = "", quote = "", tags = "", project = "",
         saved = now(), author = "", description = "", version = "", image = "", demo = "", status = "",
         fetch = "pending", updated = "", category = "", installed = "", document = "", cover = "";
@@ -57,7 +59,7 @@ public final class Library {
     public boolean read, hidden;
   }
   public static class Data {
-    public int schema = 1;
+    public int schema = 2;
     public Map<String,Card> cards = new LinkedHashMap<>();
     public Map<String,Batch> batches = new LinkedHashMap<>();
     public Map<String,News> feed = new LinkedHashMap<>();
@@ -101,10 +103,14 @@ public final class Library {
     for (Batch b : data.batches.values()) if ("pending".equals(b.state)) finish(b.id);
   }
   private static Data decode(byte[] input) throws IOException {
-    if (JSON.readTree(input).path("schema").asInt()!=1) throw new IOException("Unknown schema");
+    int schema=JSON.readTree(input).path("schema").asInt();
+    if (schema<1 || schema>2) throw new IOException("Unknown schema");
     Data d = JSON.readValue(input, Data.class);
+    // v1 cards default to empty attachments. Upgrade in memory before the next commit.
+    d.schema=2;
     for (var e : d.cards.entrySet()) {
       Card c = e.getValue();
+      for (Manual m:c.manuals) if (!m.sha256().matches("[a-f0-9]{64}")) throw new IOException("Invalid document ID");
       if (!e.getKey().equals(c.id) || (!c.url.isEmpty() && key(c.url).isEmpty())) throw new IOException("Invalid card");
     }
     for (Batch batch : d.batches.values()) for (Row r : batch.rows) {
@@ -207,7 +213,8 @@ public final class Library {
           c.note=r.note;
           c.facts.putAll(r.meta);
           if ("offline".equals(r.meta.get("mode"))) c.fetch="offline";
-          c.project=b.name;
+          c.project=r.meta.getOrDefault("project",b.name);
+          c.tags=r.meta.getOrDefault("tags","");
           c.quote=r.quote;
           Catalog.classify(c);
           d.cards.put(c.id,c);
@@ -249,14 +256,42 @@ public final class Library {
     try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(payload)); }
     catch (Exception ex) { throw new IOException(ex); }
   }
-  void archive(Path target) throws IOException {
+  void attach(String id,Path path,String source,String version,String language) throws IOException {
+    String name=path.getFileName().toString();
+    if (!name.matches("(?i).+\\.(pdf|html?|md)") || Files.size(path)>32_000_000 || Files.isSymbolicLink(path)
+        || sensitive(source)) throw new IOException("Unsupported manual");
+    byte[] bytes=Files.readAllBytes(path);
+    var manual=new Manual(digest(bytes),name,source,version,language,now());
+    atomic(Files.createDirectories(root.resolve("documents")).resolve(manual.sha256()),bytes);
+    change(d->{
+      var c=d.cards.get(id);
+      c.manuals.removeIf(old->old.sha256().equals(manual.sha256()));
+      c.manuals.add(manual);
+      c.edited=true;
+    });
+  }
+  static Set<String> hashes(Data snapshot) {
+    var all=new LinkedHashSet<String>();
+    for (var c:snapshot.cards.values()) for (var m:c.manuals) all.add(m.sha256());
+    return all;
+  }
+  synchronized void archive(Path target) throws IOException {
     byte[] payload=portable();
-    var bytes=new ByteArrayOutputStream();
-    try (var zip=new ZipOutputStream(bytes)) {
+    Path temp=Files.createTempFile(target.toAbsolutePath().getParent(),"archive-",".part");
+    try {
+      try (var zip=new ZipOutputStream(Files.newOutputStream(temp))) {
       zip.putNextEntry(new ZipEntry("library.json")); zip.write(payload); zip.closeEntry();
       zip.putNextEntry(new ZipEntry("SHA256")); zip.write(digest(payload).getBytes(UTF_8)); zip.closeEntry();
-    }
-    atomic(target,bytes.toByteArray());
+        for (String hash:hashes(data)) {
+          var file=root.resolve("documents").resolve(hash);
+          if (!Files.isRegularFile(file)||Files.isSymbolicLink(file)) throw new FileNotFoundException("Missing attachment");
+          byte[] doc=Files.readAllBytes(file);
+          if (!digest(doc).equals(hash)) throw new IOException("Checksum");
+          zip.putNextEntry(new ZipEntry("documents/"+hash));zip.write(doc);zip.closeEntry();
+        }
+      }
+      Files.move(temp,target,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);
+    } finally { Files.deleteIfExists(temp); }
   }
   synchronized void restore(Path source) throws IOException {
     if (source.toAbsolutePath().normalize().equals(file.toAbsolutePath().normalize())) throw new IOException();
@@ -270,6 +305,18 @@ public final class Library {
           if (!"library.json".equals(zip.getNextEntry().getName())) throw new IOException();
           bytes=zip.readNBytes(100_000_000);
           if (zip.getNextEntry()==null || !digest(bytes).equals(new String(zip.readNBytes(65),UTF_8))) throw new IOException();
+          var expected=hashes(decode(bytes));
+          long total=0;
+          while (!expected.isEmpty()) {
+            var entry=zip.getNextEntry();
+            if (entry==null || !entry.getName().startsWith("documents/")) throw new IOException("Missing attachment");
+            String hash=entry.getName().substring(10);
+            if (!expected.remove(hash)) throw new IOException("Unknown attachment");
+            byte[] doc=zip.readNBytes(32_000_001);
+            total+=doc.length;
+            if (doc.length>32_000_000 || total>2_000_000_000L || !hash.equals(digest(doc))) throw new IOException("Checksum");
+            atomic(Files.createDirectories(root.resolve("documents")).resolve(hash),doc);
+          }
         }
       } else bytes=stream.readNBytes(100_000_000);
     }
