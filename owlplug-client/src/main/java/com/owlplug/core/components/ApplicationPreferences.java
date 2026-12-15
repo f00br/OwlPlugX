@@ -43,7 +43,7 @@ public class ApplicationPreferences {
   private Preferences basePreferences;
 
   public ApplicationPreferences() {
-    basePreferences = Preferences.userRoot().node("com.owlplug.user");
+    basePreferences = Preferences.userRoot().node("com.owlplugx." + System.getProperty("owlplugx.profile", "user").replaceAll("[^a-zA-Z0-9_-]", "_"));
 
   }
 

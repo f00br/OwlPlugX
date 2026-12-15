@@ -50,7 +50,7 @@ public class ApplicationDefaults {
 
   private static List<String> contributors;
 
-  public static final String APPLICATION_NAME = "OwlPlug";
+  public static final String APPLICATION_NAME = "OwlPlugX";
 
   // CHECKSTYLE:OFF
   public static final Image owlplugLogo = new Image(
@@ -320,7 +320,7 @@ public class ApplicationDefaults {
   }
 
   public static String getUserDataDirectory() {
-    return Paths.get(System.getProperty("user.home"), ".owlplug").toString();
+    return Paths.get(System.getProperty("user.home"), ".owlplugx").toString();
 
   }
 

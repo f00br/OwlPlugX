@@ -52,7 +52,7 @@ public class StartupFailureTelemetry implements ApplicationListener<ApplicationF
 
   private static final Logger log = LoggerFactory.getLogger(StartupFailureTelemetry.class);
 
-  private static final String PREFS_NODE = "com.owlplug.user";
+  private static final String PREFS_NODE = "com.owlplugx." + System.getProperty("owlplugx.profile", "user").replaceAll("[^a-zA-Z0-9_-]", "_");
   private static final String PREF_TELEMETRY_ENABLED = "telemetry.enabled";
   private static final String PREF_TELEMETRY_USER_ID = "telemetry.user_id";
 

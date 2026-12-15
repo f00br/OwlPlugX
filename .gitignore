@@ -18,6 +18,11 @@ src/main/resources/credentials.properties
 *.dll
 *.dylib
 *.exe
+/owlplug-host/src/main/resources/owlplug-scanner-*-win-x64
+.owlplugx/
+node_modules/
+*.mv.db
+*.zip
 
 # OwlPlug Host / Juce / C++ files
 /owlplug-host/src/main/juce/Builds

@@ -223,7 +223,7 @@ jobs:
       uses: actions/upload-artifact@v7
       with:
         name: owlplug-installer-msi-${{ matrix.platform }}
-        path: build/output/OwlPlug-${{ env.version }}-${{ matrix.platform }}.msi
+        path: build/output/OwlPlugX-${{ env.version }}-${{ matrix.platform }}.msi
   package-osx-dmg:
     strategy:
       matrix:
@@ -338,7 +338,7 @@ jobs:
         path: OwlPlug-${{ env.version }}-${{ matrix.platform }}.AppImage
   release:
     needs: [package-win-msi, package-osx-dmg, package-linux-deb, package-linux-appimage]
-    if: github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/support/')
+    if: github.repository == 'DropSnorz/OwlPlug' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/support/'))
     runs-on: "ubuntu-latest"
     steps:
       - uses: actions/checkout@v7

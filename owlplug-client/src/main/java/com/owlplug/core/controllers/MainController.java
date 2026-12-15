@@ -28,14 +28,9 @@ import com.owlplug.core.components.LazyViewRegistry;
 import com.owlplug.core.components.TaskRunner;
 import com.owlplug.core.controllers.dialogs.AppUpdateDialogController;
 import com.owlplug.core.controllers.dialogs.CrashRecoveryDialogController;
-import com.owlplug.core.controllers.dialogs.WelcomeDialogController;
 import com.owlplug.core.events.PreferencesChangedEvent;
 import com.owlplug.core.model.AppRelease;
-import com.owlplug.core.services.AppUpdateService;
-import com.owlplug.core.utils.Async;
-import com.owlplug.core.utils.FX;
 import com.owlplug.core.utils.PlatformUtils;
-import com.owlplug.explore.components.ExploreTaskFactory;
 import com.owlplug.explore.controllers.ExploreController;
 import com.owlplug.plugin.services.PluginService;
 import jakarta.annotation.PreDestroy;
@@ -71,13 +66,7 @@ public class MainController extends BaseController {
   @Autowired
   private CrashRecoveryDialogController crashRecoveryDialogController;
   @Autowired
-  private ExploreTaskFactory exploreTaskFactory;
-  @Autowired
-  private WelcomeDialogController welcomeDialogController;
-  @Autowired
   private ExploreController exploreController;
-  @Autowired
-  private AppUpdateService appUpdateService;
   @Autowired
   private AppUpdateDialogController appUpdateDialogController;
   @Autowired
@@ -152,15 +141,6 @@ public class MainController extends BaseController {
     // Hidden update pane must not take header space, otherwise it blocks window dragging
     updatePane.managedProperty().bind(updatePane.visibleProperty());
     updatePane.setVisible(false);
-    Async.supply(() -> appUpdateService.getAvailableUpdate())
-        .thenAccept(release -> FX.run(() -> {
-          if (release != null) {
-            availableUpdate = release;
-            updateLabel.setText("New version available (v" + release.version() + ")");
-            updatePane.setVisible(true);
-          }
-        }));
-
     tabPaneContent.getSelectionModel()
             .selectedItemProperty()
             .addListener(new AnimatedTabListener());
@@ -177,8 +157,7 @@ public class MainController extends BaseController {
       log.info("Previous execution not terminated safely, opening crash recovery dialog");
       crashRecoveryDialogController.show();
     } else if (firstLaunch) {
-      welcomeDialogController.show();
-      exploreTaskFactory.createSourceSyncTask().schedule();
+      navigateToMainTab(EXPLORE_TAB_INDEX);
       this.getPreferences().putBoolean(Prefs.App.FIRST_LAUNCH, false);
       publisher.publishEvent(new PreferencesChangedEvent());
     }

@@ -21,12 +21,12 @@
 
         <!-- Diagnostics -->
         <Label text="Diagnostics" styleClass="heading-2"/>
-        <HBox alignment="CENTER_LEFT">
+        <HBox alignment="CENTER_LEFT" visible="false" managed="false">
             <CheckBox fx:id="telemetryCheckBox" text="Send "/>
             <Hyperlink fx:id="telemetryHyperlink" text="Diagnostic Telemetry Data"/>
             <Label text=" over the network"/>
         </HBox>
-        <Label text="Anonymous usage statistics help improve OwlPlug. No personal data or plugin paths are collected."
+        <Label text="Telemetry is disabled in OwlPlugX."
                styleClass="label-disabled" wrapText="true"/>
 
         <Separator/>
@@ -36,7 +36,7 @@
         <Label text="Remove data cached by OwlPlug such as screenshots and remote plugin metadata."
                styleClass="label-disabled" wrapText="true"/>
         <Button fx:id="clearCacheButton" text="Clear Cache"/>
-        <Label text="Permanently delete all stored user data including settings, remote sources, and accounts. Plugin and project files on disk will not be deleted."
+        <Label text="Reset the scan index, settings, registries and accounts. My Library is preserved. Plugin and project files on disk will not be deleted."
                styleClass="label-disabled" wrapText="true"/>
         <Button fx:id="removeDataButton" text="Remove User Data" styleClass="button-danger"/>
 

@@ -59,11 +59,7 @@ public class ApplicationSettingsController extends BaseController {
 
   @FXML
   public void initialize() {
-    telemetryCheckBox.selectedProperty().addListener((obs, o, n) ->
-        getPreferences().putBoolean(Prefs.Telemetry.ENABLED, n));
-
-    telemetryHyperlink.setOnAction(e -> PlatformUtils.openDefaultBrowser(
-        getApplicationDefaults().getEnvProperty("owlplug.github.wiki.url") + "/Telemetry"));
+    telemetryCheckBox.setDisable(true);
 
     clearCacheButton.setOnAction(e -> settingsService.clearCache());
 
@@ -72,8 +68,8 @@ public class ApplicationSettingsController extends BaseController {
       DialogLayout layout = new DialogLayout();
       layout.setHeading(new Label("Remove User Data"));
       layout.setBody(new Label(
-          "Do you really want to remove all user data including accounts, "
-          + "stores and custom settings?\n\nYou must restart OwlPlug for a complete reset."));
+          "Do you really want to reset the plugin index, accounts, "
+          + "stores and settings? My Library will be kept.\n\nYou must restart OwlPlug for a complete reset."));
       Button cancelButton = new Button("Cancel");
       cancelButton.setOnAction(ce -> dialog.close());
       Button confirmButton = new Button("Remove Data");
@@ -93,8 +89,7 @@ public class ApplicationSettingsController extends BaseController {
   }
 
   public void refresh() {
-    telemetryCheckBox.setSelected(
-        getPreferences().getBoolean(Prefs.Telemetry.ENABLED, true));
+    telemetryCheckBox.setSelected(false);
   }
 
 }

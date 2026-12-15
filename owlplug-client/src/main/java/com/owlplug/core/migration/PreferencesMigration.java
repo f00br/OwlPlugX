@@ -72,7 +72,7 @@ public class PreferencesMigration {
       Map.entry("LAST_PLUGIN_SCAN_DATE_KEY",    Prefs.Plugins.LAST_SCAN_DATE)
   );
 
-  private final Preferences prefs = Preferences.userRoot().node("com.owlplug.user");
+  private final Preferences prefs = Preferences.userRoot().node("com.owlplugx." + System.getProperty("owlplugx.profile", "user").replaceAll("[^a-zA-Z0-9_-]", "_"));
 
   @PostConstruct
   public void migrate() {
