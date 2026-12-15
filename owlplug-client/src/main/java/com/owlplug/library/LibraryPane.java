@@ -25,6 +25,7 @@ public final class LibraryPane extends BorderPane {
   final Label info = new Label("Локальная библиотека");
   final TextField search = field("Поиск по названию, задаче, заметкам или ссылке   ·   Ctrl+F");
   final ComboBox<String> filter = new ComboBox<>(), sort = new ComboBox<>(), searches = new ComboBox<>();
+  final ComboBox<String> spaces=new ComboBox<>();
   final ListView<Card> list = new ListView<>();
   final TilePane tiles=new TilePane(10,10);
   final ToggleButton grid=new ToggleButton("Сетка");
@@ -136,6 +137,8 @@ public final class LibraryPane extends BorderPane {
   }
   private Node collection() {
     search.setId("library-search");
+    spaces.setMaxWidth(170); spaces.setPromptText("Пространства");
+    spaces.setOnAction(e->results());
     HBox.setHgrow(search,Priority.ALWAYS);
     filter.getItems().addAll("Все","Избранное","Отслеживаю","Установлено","Попробовать","Проверено","Архив");
     filter.setValue("Все");
@@ -168,7 +171,7 @@ public final class LibraryPane extends BorderPane {
     var split=new SplitPane(catalog,scroll(details)); split.setDividerPositions(.56);
     details.setPadding(new Insets(14)); VBox.setVgrow(split,Priority.ALWAYS);
     return column(row(search,button("Вставить ссылки",this::paste)),
-        flow(grid,filter,sort,searches,button("+ Подборка",()->{
+        flow(grid,spaces,filter,sort,searches,button("+ Подборка",()->{
           String q=search.getText().strip();
           if (!q.isEmpty()) { db.change(d->d.searches.put(q,q)); refresh(); }
         }),button("★ Выбранные",()->{
@@ -180,8 +183,14 @@ public final class LibraryPane extends BorderPane {
     if (filter.getValue()==null || sort.getValue()==null) return;
     var current=list.getSelectionModel().getSelectedItem();
     var matches=new ArrayList<Card>();
-    var words=search.getText().toLowerCase(Locale.ROOT).strip().split("\\s+");
+    var space=spaces.getValue();
+    var subset=new HashSet<String>();
+    if (space!=null && !space.equals("Все пространства")) {
+      for (Batch b:db.view().batches.values()) if (space.equals(b.name))
+        for (Row r:b.rows) subset.add(r.card);
+    }
     for (Card c:db.view().cards.values()) {
+      if(space!=null && !space.equals("Все пространства") && !subset.contains(c.id)) continue;
       boolean ok=switch(filter.getValue()) {
         case "Все" -> true;
         case "Избранное" -> c.favorite;
@@ -281,9 +290,9 @@ public final class LibraryPane extends BorderPane {
     VBox.setVgrow(preview,Priority.ALWAYS);
     Button commit=button("Сохранить выбранные",()->{
       if (draft==null) return;
-      draft.name=workspace.getText().isBlank()?"Vivaldi":workspace.getText();
+      if (!"Markdown".equals(draft.name)) draft.name=workspace.getText().isBlank()?"Vivaldi":workspace.getText();
       var saved=db.save(draft);
-      input.clear(); refresh(); batches.setValue(saved);
+      input.clear(); preview.getItems().clear(); draft=null; summary.setText(""); domains.setText(""); refresh(); batches.setValue(saved);
       tabs.getSelectionModel().select(0);
       info.setText("Учтено строк "+saved.rows.size()+"  ·  В библиотеке "+db.view().cards.size()+"  ·  Отчёт в разделе «Импорт»");
     });
@@ -292,7 +301,15 @@ public final class LibraryPane extends BorderPane {
     return column(heading("Импорт из Vivaldi"),wrap("Рабочие пространства  →  правая кнопка по пространству  →  Копировать все ссылки"),
         flow(workspace,button("Вставить",this::paste),button("TXT / HTML / JSON",()->{
           Path p=choose(false,""); if (p!=null && Files.size(p)<16_000_000) input.setText(Files.readString(p));
-        }),button("Очистить поле",input::clear)),input,summary,domains,preview,
+        }),button("Obsidian…",()->{
+          var files=new FileChooser();
+          files.getExtensionFilters().add(new FileChooser.ExtensionFilter("Markdown","*.md"));
+          var selected=files.showOpenMultipleDialog(getScene().getWindow());
+          if (selected!=null) {
+            input.clear();draft=Notes.preview(db,selected.stream().map(File::toPath).toList());
+            preview.getItems().setAll(draft.rows); summarize();
+          }
+        }),button("Очистить поле",()->{input.clear();draft=null;preview.getItems().clear();summary.setText("");domains.setText("");})),input,summary,domains,preview,
         flow(commit,button("Все",()->selectRows(true)),button("Снять выбор",()->selectRows(false))),
         new Separator(),flow(batches,button("Ссылки",()->{if (batches.getValue()!=null) export("links.txt",lines(batches.getValue()).getBytes(UTF_8));}),
             button("Отчёт",()->{
@@ -310,7 +327,7 @@ public final class LibraryPane extends BorderPane {
   }
   void summarize() {
     var rows=draft.rows;
-    var hosts=rows.stream().filter(r->!r.key.isBlank()&&!sensitive(r.raw)).map(r->URI.create(r.key).getAuthority()).distinct().toList();
+    var hosts=rows.stream().filter(r->r.kind.equals("url")&&!r.key.isBlank()&&!sensitive(r.raw)).map(r->URI.create(r.key).getAuthority()).distinct().toList();
     var counts=rows.stream().collect(Collectors.groupingBy(r->r.state,Collectors.counting()));
     summary.setText("Строк "+rows.size()+" · Выбрано "+rows.stream().filter(r->r.selected).count()+" · Повторы "+counts.getOrDefault("duplicate",0L)
       +" · Уже есть "+counts.getOrDefault("existing",0L)+" · Проблемы "+(counts.getOrDefault("invalid",0L)+counts.getOrDefault("private",0L)));
@@ -370,7 +387,7 @@ public final class LibraryPane extends BorderPane {
         wrap("Публичные страницы запрашиваются без cookies. При включении обрабатываются также новые записи. Пауза действует после текущего запроса."),
         flow(button("Начать / продолжить",()->{db.change(d->d.enrich=true); info.setText("Загрузка включена");}),
              button("Пауза",()->{db.change(d->d.enrich=false); info.setText("Обработка приостановлена");}),
-             button("Повторить ошибки",()->db.change(d->{d.cards.values().stream().filter(c->!c.url.isEmpty() && !c.fetch.equals("OK")).forEach(c->c.fetch="pending");d.enrich=true;})),
+             button("Повторить ошибки",()->db.change(d->{d.cards.values().stream().filter(c->!c.url.isEmpty() && !c.fetch.equals("OK") && !c.fetch.equals("offline")).forEach(c->c.fetch="pending");d.enrich=true;})),
              button("Отменить",()->db.change(d->{d.enrich=false;d.cards.values().stream().filter(c->c.fetch.equals("pending")).forEach(c->c.fetch="cancelled");}))),
         heading("Резервные копии"),wrap("Профиль библиотеки  ·  "+db.root),
         flow(button("Архив ZIP",()->{
@@ -390,6 +407,11 @@ public final class LibraryPane extends BorderPane {
   }
   void refresh() {
     discovery.refresh();
+    String before=spaces.getValue();
+    var names=new LinkedHashSet<String>(); names.add("Все пространства");
+    for(var b:db.view().batches.values()) if ("saved".equals(b.state)) names.add(b.name);
+    spaces.getItems().setAll(names);
+    spaces.setValue(names.contains(before)?before:"Все пространства");
     var history=new ArrayList<>(db.view().batches.values()); Collections.reverse(history);
     batches.getItems().setAll(history); batches.getSelectionModel().selectFirst();
     searches.getItems().setAll(db.view().searches.keySet()); results();

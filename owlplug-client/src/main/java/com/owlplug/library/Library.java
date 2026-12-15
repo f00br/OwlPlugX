@@ -38,6 +38,8 @@ public final class Library {
   public static class Row {
     public String raw = "", key = "", state = "", card = "", title = "", quote = "", note = "";
     public boolean selected;
+    public String kind="url";
+    public Map<String,String> meta=new LinkedHashMap<>();
   }
   public static class Batch {
     public String id = id(), name = "", time = now(), state = "pending";
@@ -64,7 +66,7 @@ public final class Library {
     public boolean enrich;
   }
   private static final Pattern SECRET = Pattern.compile(
-      "(?i)(?:[?&#;]|^)[^=&#;]*(?:token|secret|passw?o?r?d?|auth|session|credential|signature|api.?key|access.?key|code|sig|jwt|key|ticket|cookie)[^=&#;]*=|://[^/\\s]*@");
+      "(?i)[?&#;][^=&#;]*(?:token|secret|passw?o?r?d?|auth|session|credential|signature|api.?key|access.?key|code|sig|jwt|key|ticket|cookie)[^=&#;]*=|://[^/\\s]*@");
   static boolean sensitive(String raw) {
     try {
       return SECRET.matcher(URLDecoder.decode(raw, UTF_8)).find();
@@ -189,6 +191,10 @@ public final class Library {
       var known=index(d);
       Batch b=d.batches.get(id);
       for (Row r:b.rows) {
+        if ("markdown".equals(r.kind)) {
+          if (r.selected) Notes.apply(d,r); else r.state="skipped";
+          continue;
+        }
         if (sensitive(r.raw)) { r.state="private"; continue; }
         r.key=key(r.raw);
         if (r.key.isEmpty()) { r.state="invalid"; continue; }
@@ -199,6 +205,9 @@ public final class Library {
           c.url=r.raw.strip();
           c.title=r.title;
           c.note=r.note;
+          c.facts.putAll(r.meta);
+          if ("offline".equals(r.meta.get("mode"))) c.fetch="offline";
+          c.project=b.name;
           c.quote=r.quote;
           Catalog.classify(c);
           d.cards.put(c.id,c);
