@@ -53,6 +53,7 @@ public final class LibraryPane extends BorderPane {
     tabs.getTabs().addAll(new Tab("Библиотека",collection()),new Tab("Импорт",importer()),
         new Tab("Данные",scroll(tools)),new Tab("Реестры OwlPlug",registries));
     backups();
+    if (plugins!=null) browser();
     addEventFilter(KeyEvent.KEY_PRESSED,e->{
       if (e.isShortcutDown() && e.getCode()==KeyCode.F) {
         tabs.getSelectionModel().select(0); search.requestFocus(); search.selectAll(); e.consume();
@@ -262,6 +263,29 @@ public final class LibraryPane extends BorderPane {
       +" · Уже есть "+counts.getOrDefault("existing",0L)+" · Проблемы "+(counts.getOrDefault("invalid",0L)+counts.getOrDefault("private",0L)));
     domains.setText("Доменов "+hosts.size()+"   "+String.join("   ",hosts.stream().limit(6).toList()));
     domains.setTooltip(new Tooltip(String.join("\n",hosts)));
+  }
+  void browser() {
+    var state=new Label();
+    tools.getChildren().addAll(new Separator(),heading("Vivaldi и Chromium"),state);
+    try {
+      var bridge=new Bridge(db,39147,()->Platform.runLater(()->{
+        if (!(getScene().getFocusOwner() instanceof TextInputControl)) refresh();
+        info.setText("Данные получены из браузера · "+db.view().cards.size()+" записей");
+      }));
+      Platform.setImplicitExit(true);
+      sceneProperty().addListener((o,old,scene)->{
+        if (scene!=null) scene.windowProperty().addListener((obs,a,w)->{
+          if (w!=null) w.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN,e->bridge.close());
+        });
+      });
+      state.setText(bridge.paired()?"Код активен":"Ожидание подключения");
+      var code=field("Код для настроек расширения");
+      code.setEditable(false);
+      tools.getChildren().addAll(code,flow(button("Создать новый код",()->{
+        code.setText(bridge.pair()); code.requestFocus(); code.selectAll(); state.setText("Скопируйте код в расширение. Предыдущий код отозван.");
+      }),button("Отозвать доступ",()->{bridge.revoke();code.clear();state.setText("Отключено");}),
+          button("Обновить список",this::refresh)));
+    } catch (IOException e) { state.setText("Порт 39147 недоступен. Проверьте, запущена ли другая копия."); }
   }
   void backups() {
     tools.setPadding(new Insets(16));

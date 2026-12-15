@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><title>OwlPlugX · Вкладки</title>
+<style>
+body{max-width:900px;margin:5vh auto;background:#161922;color:#ebeff6;font:16px/1.5 system-ui;padding:0 20px}
+input,button{font:inherit;background:#242938;border:1px solid #414963;color:inherit;padding:8px 12px;border-radius:6px;margin:3px}
+button{cursor:pointer}button:hover,#send{background:#146754}label{display:block;padding:5px;overflow-wrap:anywhere}label:hover{background:#252a37}
+#items{max-height:45vh;overflow:auto}p{color:#a8bacd}#status{color:#88e8c3}
+</style>
+<h1>OwlPlugX</h1><p id="status"></p>
+<p>My Library → Данные → Создать новый код. Вставьте его один раз.</p>
+<input type="password" id="token" placeholder="Код подключения"><button id="pair">Подключить</button><button id="disconnect">Забыть код</button>
+<h2>Очередь на устройстве</h2>
+<button id="retry">Отправить повторно</button><button id="export">Экспорт JSON</button><div id="queue"></div>
+<h2>Импорт открытых вкладок</h2>
+<p>Список из всех доступных окон. Разрешение на вкладки запрашивается при нажатии. Спящие вкладки не открываются.</p>
+<button id="tabs">Import Open Tabs</button><button id="news">Видимые публикации</button>
+<input id="filter" placeholder="Фильтр по домену"><button id="all">Выбрать видимые</button><button id="none">Снять все</button>
+<p id="count"></p><div id="items"></div>
+<input id="note" placeholder="Зачем сохраняю"><button id="send">Сохранить выбранные</button>
+<p>Откат доставленной партии доступен в My Library → Импорт.</p>
+<script src="options.js"></script></html>
