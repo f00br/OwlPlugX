@@ -1,3 +1,13 @@
+# OwlPlugX
+
+A personal library and browser capture extension based on OwlPlug. Use the **personal/library** branch for this preview. The fork does not publish installers.
+
+[Первый запуск и Vivaldi](doc/first-run.ru.md) · [Build and validation](doc/validation.md) · [Source checks](doc/sources.md) · [Local MCP](agent/README.md) · [Plan](doc/library.md)
+
+The upstream README follows. Its download links point to the original project.
+
+---
+
 <p align="center">
 <img src="doc/owlplug-title-bg.png" alt="OwlPlug">
 </p>
