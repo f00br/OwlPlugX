@@ -84,13 +84,14 @@ final class Notes {
             .orElse(null);
     if (c == null) {
       c = new Card();
-      c.category = "Markdown";
+      c.facts.put("sourceType", "Markdown");
       c.fetch = "local";
       c.title = row.meta.getOrDefault("title", row.title);
       c.note = row.note;
       c.tags = row.meta.getOrDefault("tags", "");
       c.facts.putAll(row.meta);
       c.facts.put("markdown", row.key);
+      Catalog.classify(c);
       row.state = "saved";
       data.cards.put(c.id, c);
     } else row.state = "existing";

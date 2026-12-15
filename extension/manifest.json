@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "OwlPlugX",
-  "version": "0.1.0",
-  "description": "Локальное сохранение страниц и выбранных ссылок в OwlPlugX",
+  "version": "0.2.0",
+  "description": "Save audio discoveries to your local OwlPlugX library. Review open tabs, collect posts and send queued links.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArTQScN55oIxRfuB186cyRCWYME/wd6ZDS8eTE9E/rEmMh4xuJo//TQb5VQOs6iyA/YLaTsoYhaVP+FPAZYwIoBFce+Fsr0UUH0eGDkAdOEKEqV/qpivTlVQo0Wc+O37IBpBpLk21cF7dziWrvAaPbTdTTSH5DdJKH52hbBCc/UP74wSGa8i9qPFONu8SDgBSVXe9on7jSTbW95qerXiKeTOgl8oSvYG+PQclDkJXcAVRAaVBEcV6PpmzqZaJ6bySCjmwuiBubAacKgtCNMGshKSn2tb8rJHwggii3XCo56NHqL8/tohU9O0WnegwJwBxZgdKl9PzBMT/F3CnzjPg9wIDAQAB",
   "permissions": [
     "activeTab",
@@ -21,7 +21,7 @@
     "service_worker": "worker.js"
   },
   "action": {
-    "default_title": "Сохранить в OwlPlugX"
+    "default_title": "Save to OwlPlugX"
   },
   "options_page": "options.html",
   "commands": {

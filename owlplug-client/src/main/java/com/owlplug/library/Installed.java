@@ -3,14 +3,21 @@ package com.owlplug.library;
 import static com.owlplug.library.Library.*;
 
 import com.owlplug.plugin.model.Plugin;
+import com.owlplug.plugin.model.PluginType;
 import java.util.*;
 
 /** Link snapshots of component identities. Never persist plugin paths or transient JPA IDs. */
 final class Installed {
   record Component(
-      String key, String name, String maker, String format, String version, boolean active) {
+      String key,
+      String name,
+      String maker,
+      String format,
+      String version,
+      boolean active,
+      PluginType type) {
     public String toString() {
-      return maker + " · " + name + " · " + format + " " + version + (active ? "" : " (неактивен)");
+      return maker + " · " + name + " · " + format + " " + version + (active ? "" : " (inactive)");
     }
   }
 
@@ -26,13 +33,25 @@ final class Installed {
       String bundle,
       String version,
       boolean active) {
+    return identity(name, maker, format, uid, bundle, version, active, null);
+  }
+
+  private static Component identity(
+      String name,
+      String maker,
+      Object format,
+      String uid,
+      String bundle,
+      String version,
+      boolean active,
+      PluginType type) {
     String stable = value(uid).isEmpty() || "0".equals(uid) ? value(bundle) : value(uid);
     String key =
         stable.isBlank() || format == null || value(maker).isBlank() || value(name).isBlank()
             ? ""
             : format + "|" + value(maker) + "|" + stable + "|" + value(name);
     return new Component(
-        key, value(name), value(maker), Objects.toString(format, ""), value(version), active);
+        key, value(name), value(maker), Objects.toString(format, ""), value(version), active, type);
   }
 
   static List<Component> snapshot(Iterable<Plugin> index) {
@@ -48,7 +67,8 @@ final class Installed {
                 p.getUid(),
                 p.getBundleId(),
                 p.getVersion(),
-                active));
+                active,
+                p.getType()));
       else
         for (var c : p.getComponents())
           list.add(
@@ -59,7 +79,8 @@ final class Installed {
                   c.getUid(),
                   c.getBundleId(),
                   c.getVersion(),
-                  active && c.isActive()));
+                  active && c.isActive(),
+                  c.getType()));
     }
     return list;
   }
@@ -70,7 +91,7 @@ final class Installed {
       if (!c.components.isEmpty()) {
         c.installed = "";
         c.facts.keySet().removeIf(x -> x.startsWith("component:"));
-        c.facts.put("scan", "Не подтверждено последним сканированием");
+        c.facts.put("scan", "Missing from last scan");
       }
       for (String key : c.components) known.put(key, c);
     }
@@ -81,20 +102,25 @@ final class Installed {
         c = new Card();
         c.title = p.name;
         c.author = p.maker;
-        c.category = "Плагин";
+        c.facts.put("sourceType", "Plugin");
         c.fetch = "local";
         c.components.add(p.key);
-        c.tags = Catalog.tags(p.name);
         data.cards.put(c.id, c);
         known.put(p.key, c);
       }
       if (c == null) continue;
-      c.facts.put("scan", "По индексу OwlPlug");
+      c.facts.put("scan", "OwlPlug index");
       c.facts.put("component:" + p.key, p.version);
-      String detail = p.format + " " + (p.version.isBlank() ? "версия неизвестна" : p.version);
+      String detail = p.format + " " + (p.version.isBlank() ? "unknown version" : p.version);
       if (!c.installed.isBlank()) c.installed += " · ";
       c.installed += detail;
-      if (c.url.isEmpty() && c.components.size() == 1) c.version = p.version;
+      if (c.url.isEmpty() && c.components.size() == 1) {
+        c.version = p.version;
+        if ("Plugin".equals(c.facts.get("sourceType"))) {
+          if (p.type != null) c.facts.put("pluginType", p.type.getText());
+          Catalog.classify(c);
+        }
+      }
     }
   }
 

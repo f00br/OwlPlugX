@@ -55,7 +55,16 @@ public final class Library {
         category = "",
         installed = "",
         document = "",
-        cover = "";
+        cover = "",
+        customCover = "",
+        customImage = "";
+    public long retryAt;
+    public int retries;
+
+    String artwork() {
+      return customCover.isBlank() ? cover : customCover;
+    }
+
     public boolean edited, favorite, watch, owned;
     public Set<String> links = new LinkedHashSet<>(), components = new LinkedHashSet<>();
     public List<String> history = new ArrayList<>();
@@ -100,7 +109,7 @@ public final class Library {
 
     public String toString() {
       String label =
-          "saved".equals(state) ? "сохранено" : "undone".equals(state) ? "отменено" : "в очереди";
+          "saved".equals(state) ? "saved" : "undone".equals(state) ? "undone" : "pending";
       return time.substring(0, Math.min(time.length(), 16)).replace("T", " ")
           + "  "
           + name
@@ -131,6 +140,8 @@ public final class Library {
     public Map<String, Source> sources = new LinkedHashMap<>();
     public Map<String, String> searches = new LinkedHashMap<>();
     public boolean enrich;
+    public boolean autoEnrich = true, paused;
+    public Map<String, Long> sourceCooldowns = new LinkedHashMap<>();
   }
 
   private static final Pattern SECRET =
@@ -202,6 +213,15 @@ public final class Library {
     d.schema = 2;
     for (var e : d.cards.entrySet()) {
       Card c = e.getValue();
+      Catalog.reclassify(c);
+      c.status =
+          switch (c.status) {
+            case "В библиотеке" -> "Saved";
+            case "Попробовать" -> "To try";
+            case "Проверено" -> "Tried";
+            case "Архив" -> "Archived";
+            default -> c.status;
+          };
       for (Manual m : c.manuals)
         if (!m.sha256().matches("[a-f0-9]{64}")) throw new IOException("Invalid document ID");
       if (!e.getKey().equals(c.id) || (!c.url.isEmpty() && key(c.url).isEmpty()))
@@ -240,6 +260,7 @@ public final class Library {
   synchronized void change(Consumer<Data> operation) throws IOException {
     Data next = JSON.convertValue(data, Data.class);
     operation.accept(next);
+    next.cards.values().forEach(Catalog::reclassify);
     byte[] bytes = JSON.writeValueAsBytes(next);
     if (bytes.length >= 100_000_000) throw new IOException("Snapshot exceeds restore limit");
     if (Files.exists(file)) backup(false);
@@ -372,10 +393,25 @@ public final class Library {
               c.tags = r.meta.getOrDefault("tags", "");
               c.quote = r.quote;
               Catalog.classify(c);
+              if (d.autoEnrich && !d.paused && "pending".equals(c.fetch)) d.enrich = true;
               d.cards.put(c.id, c);
               known.put(r.key, c.id);
               r.state = "saved";
-            } else if (!"duplicate".equals(r.state)) r.state = "existing";
+            } else if (!"duplicate".equals(r.state)) {
+              r.state = "existing";
+              // Saving an already known article can supply a lazy image missing from an earlier
+              // import.
+              String visible = Covers.candidate(r.meta.get("pageImage"));
+              if (!visible.isEmpty() && c.artwork().isEmpty() && !"offline".equals(c.fetch)) {
+                c.facts.put("pageImage", visible);
+                if (d.autoEnrich && !d.paused) {
+                  Discovery.resetRetry(c);
+                  if ("OK".equals(c.fetch)) c.facts.put("cover", "Pending");
+                  else c.fetch = "pending";
+                  d.enrich = true;
+                }
+              }
+            }
             r.card = c.id;
             c.links.add(r.raw.strip());
           }
@@ -524,7 +560,9 @@ public final class Library {
   }
 
   byte[] csv() {
-    StringBuilder out = new StringBuilder("\uFEFFid,title,url,note,tags,project,saved\r\n");
+    StringBuilder out =
+        new StringBuilder(
+            "\uFEFFid,title,url,note,tags,project,category,status,watch,favorite,saved\r\n");
     for (Card c : data.cards.values())
       out.append(
               String.join(
@@ -535,6 +573,10 @@ public final class Library {
                   csv(c.note),
                   csv(c.tags),
                   csv(c.project),
+                  csv(c.category),
+                  csv(c.status),
+                  String.valueOf(c.watch),
+                  String.valueOf(c.favorite),
                   c.saved))
           .append("\r\n");
     return out.toString().getBytes(UTF_8);

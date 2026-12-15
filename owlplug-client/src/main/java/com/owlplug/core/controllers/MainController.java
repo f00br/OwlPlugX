@@ -156,6 +156,11 @@ public class MainController extends BaseController {
     var registries = librarySlot.getContent();
     librarySlot.setContent(null);
     librarySlot.setContent(com.owlplug.library.LibraryPane.create(registries, pluginService));
+    librarySlot.setOnSelectionChanged(event -> {
+      if (librarySlot.isSelected() && librarySlot.getContent() instanceof com.owlplug.library.LibraryPane pane) {
+        pane.openLibrary();
+      }
+    });
     navigateToMainTab(EXPLORE_TAB_INDEX);
     boolean firstLaunch = this.getPreferences().getBoolean(Prefs.App.FIRST_LAUNCH, true);
     if (!this.applicationMonitor.isPreviousExecutionSafelyTerminated()) {

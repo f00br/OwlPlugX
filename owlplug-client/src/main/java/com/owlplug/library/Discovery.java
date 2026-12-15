@@ -4,6 +4,8 @@ import static com.owlplug.library.Library.*;
 import static com.owlplug.library.PublicPages.*;
 
 import java.io.*;
+import java.time.*;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.*;
@@ -13,10 +15,29 @@ final class Discovery implements AutoCloseable {
   final ScheduledExecutorService executor =
       Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().factory());
   final Consumer<String> status;
+  private BiConsumer<String, String> coverStatus;
+
+  void onArtwork(BiConsumer<String, String> callback) {
+    coverStatus = callback;
+  }
+
+  @FunctionalInterface
+  interface Reader {
+    Page request(String url, boolean image) throws IOException;
+  }
+
+  private final Reader reader;
+  private boolean waiting;
 
   Discovery(Library db, Consumer<String> status) {
+    this(db, status, (url, image) -> request(url, null, image));
+  }
+
+  Discovery(Library db, Consumer<String> status, Reader reader) {
     this.db = db;
     this.status = status;
+    this.reader = reader;
+    restoreCooldowns(db.view());
   }
 
   void start() {
@@ -24,7 +45,8 @@ final class Discovery implements AutoCloseable {
         () -> {
           try {
             for (var s : db.view().sources.values()) {
-              if (!s.paused && s.next <= System.currentTimeMillis()) refresh(s);
+              if (!s.paused && Math.max(s.next, resumeAt(s.url)) <= System.currentTimeMillis())
+                refresh(s);
             }
             var watched =
                 db.view().cards.values().stream()
@@ -33,25 +55,16 @@ final class Discovery implements AutoCloseable {
                             c.watch
                                 && !c.url.isEmpty()
                                 && !"offline".equals(c.fetch)
-                                && c.rules.next <= System.currentTimeMillis())
+                                && Math.max(c.rules.next, resumeAt(c.url))
+                                    <= System.currentTimeMillis())
                     .findFirst();
             if (watched.isPresent()) {
               Watch.check(db, watched.get());
-              status.accept("Обновлена история отслеживания");
+              status.accept("Watchlist updated");
             }
-            if (db.view().enrich) {
-              var c =
-                  db.view().cards.values().stream()
-                      .filter(x -> "pending".equals(x.fetch) && !x.url.isEmpty())
-                      .findFirst();
-              if (c.isPresent()) enrich(c.get());
-              else {
-                db.change(d -> d.enrich = false);
-                status.accept("Обработка закончена");
-              }
-            }
+            if (db.view().enrich) processNext();
           } catch (Exception problem) {
-            status.accept("Проверьте доступ к диску и источникам");
+            status.accept("Check your storage and source connections");
           }
         },
         1,
@@ -59,37 +72,199 @@ final class Discovery implements AutoCloseable {
         TimeUnit.SECONDS);
   }
 
-  void enrich(Card c) throws IOException {
-    String reason = "";
-    Card next = JSON.convertValue(c, Card.class);
-    try {
-      var page = fetch(c.url, null);
-      metadata(next, page);
-      if (!next.image.isBlank() && !next.edited) {
-        try {
-          next.cover = Covers.download(next.image);
-        } catch (IOException unavailable) {
-          next.facts.put("cover", "Недоступна");
-        }
+  private static final List<Integer> RETRY_MINUTES = List.of(15, 60, 240, 720, 1440);
+
+  static long due(Card c) {
+    return Math.max(
+        c.retryAt, Math.max(resumeAt(c.url), resumeAt(c.facts.getOrDefault("pageImage", c.image))));
+  }
+
+  private static boolean temporary(String failure) {
+    return failure.matches(
+        ".*(HTTP"
+            + " (408|425|429|5[0-9][0-9])|Retry-After|UnknownHostException|ConnectException|SocketException|SocketTimeoutException|ConnectTimeoutException|NoHttpResponseException|ConnectionClosedException|InterruptedIOException)$");
+  }
+
+  private static void retry(Card c, String reason) {
+    c.retryAt = 0;
+    if (temporary(reason) && c.retries >= 0 && c.retries < RETRY_MINUTES.size()) {
+      long delay = TimeUnit.MINUTES.toMillis(RETRY_MINUTES.get(c.retries++));
+      c.retryAt = Math.max(due(c), System.currentTimeMillis() + delay);
+    } else c.retries = 0;
+  }
+
+  static void resetRetry(Card c) {
+    c.retryAt = 0;
+    c.retries = 0;
+  }
+
+  private static boolean coverQueued(Card c) {
+    return "OK".equals(c.fetch)
+        && c.cover.isBlank()
+        && (c.retryAt > 0 || "Pending".equals(c.facts.get("cover")));
+  }
+
+  static void queueCovers(Data d) {
+    queueCovers(d, "", 0);
+  }
+
+  static void queueCovers(Data d, String host, long nextAt) {
+    for (Card c : d.cards.values()) {
+      if (!"OK".equals(c.fetch) || !c.artwork().isBlank() || c.url.isBlank()) continue;
+      try {
+        String source = safe(c.url).getHost();
+        if (!host.isBlank() && !host.equals(source)) continue;
+        if (nextAt > System.currentTimeMillis()) d.sourceCooldowns.merge(source, nextAt, Math::max);
+      } catch (IOException | IllegalArgumentException blocked) {
+        continue;
       }
+      resetRetry(c);
+      c.facts.put("cover", "Pending");
+      d.enrich = true;
+    }
+  }
+
+  static void cancelCovers(Data d) {
+    for (Card c : d.cards.values()) {
+      resetRetry(c);
+      c.facts.remove("cover", "Pending");
+    }
+  }
+
+  static boolean queued(Card c) {
+    return !c.url.isBlank()
+        && !"offline".equals(c.fetch)
+        && !"local".equals(c.fetch)
+        && (c.retryAt > 0 || "pending".equals(c.fetch) || coverQueued(c));
+  }
+
+  void processNext() throws IOException {
+    restoreCooldowns(db.view());
+    var pending = db.view().cards.values().stream().filter(Discovery::queued).toList();
+    if (pending.isEmpty()) {
+      waiting = false;
+      // A browser import may arrive while the previous batch is finishing.
+      db.change(
+          d -> {
+            if (d.cards.values().stream().noneMatch(Discovery::queued)) d.enrich = false;
+          });
+      status.accept("Library queue finished");
+      return;
+    }
+    long resume = Long.MAX_VALUE;
+    for (Card c : pending) {
+      long next = due(c);
+      if (next <= System.currentTimeMillis()) {
+        waiting = false;
+        enrich(c);
+        return;
+      }
+      resume = Math.min(resume, next);
+    }
+    if (!waiting) {
+      waiting = true;
+      String time =
+          DateTimeFormatter.ofPattern("HH:mm")
+              .withZone(ZoneId.systemDefault())
+              .format(Instant.ofEpochMilli(resume));
+      status.accept("Source unavailable · retry at " + time);
+    }
+  }
+
+  void enrich(Card c) throws IOException {
+    if (!queued(c)) return;
+    boolean coverOnly = coverQueued(c);
+    Card next = JSON.convertValue(c, Card.class);
+    String reason = "";
+    var urls = new LinkedHashSet<String>();
+    try {
+      var page = reader.request(c.url, false);
+      if (coverOnly)
+        urls.addAll(Covers.candidates(page.document(), c.facts.getOrDefault("pageImage", "")));
+      else urls.addAll(metadata(next, page));
     } catch (Exception e) {
       reason = error(e);
     }
+    // A visible page may already have disappeared by the time its browser queue is delivered.
+    urls.add(Covers.candidate(c.facts.getOrDefault("pageImage", "")));
+    urls.add(Covers.candidate(next.image));
+    urls.remove("");
+    String issue = reason.isEmpty() ? "No artwork found" : reason;
+    if (c.cover.isBlank()) {
+      for (String url : urls.stream().limit(3).toList()) {
+        try {
+          next.cover = Covers.fromPage(reader.request(url, true));
+          next.image = url;
+          break;
+        } catch (Exception unavailable) {
+          issue = "Unavailable · " + error(unavailable);
+          if (resumeAt(url) > System.currentTimeMillis()) break;
+        }
+      }
+    }
     String failure = reason;
+    String artwork = issue;
     db.change(
         d -> {
-          var current = d.cards.get(c.id);
-          if (current == null || !"pending".equals(current.fetch)) return;
-          if (!failure.isEmpty()) current.fetch = failure;
-          else if (!current.edited) d.cards.put(c.id, next);
-          else {
-            current.fetch = "OK";
-            current.updated = now();
-          }
+          saveCooldowns(d);
+          mergeResult(d.cards.get(c.id), c, next, failure, artwork);
         });
-    status.accept(
-        "Осталось страниц · "
-            + db.view().cards.values().stream().filter(x -> "pending".equals(x.fetch)).count());
+    long pending = db.view().cards.values().stream().filter(Discovery::queued).count();
+    String progress = "Library updated · " + pending + " remaining";
+    if (coverOnly && coverStatus != null) coverStatus.accept(c.id, progress);
+    else status.accept(progress);
+  }
+
+  // Never replace a whole card captured before network I/O. Notes, watches and manual categories
+  // can change independently of the background request.
+  static void mergeResult(Card current, Card before, Card next, String failure, String artwork) {
+    if (current == null
+        || !current.url.equals(before.url)
+        || !queued(current)
+        || !current.fetch.equals(before.fetch)) return;
+    if (!coverQueued(before)) {
+      current.fetch = failure.isEmpty() ? "OK" : failure;
+      if (failure.isEmpty()) {
+        current.updated = next.updated;
+        if (!current.edited && !before.edited) {
+          current.title = next.title;
+          current.description = next.description;
+          current.author = next.author;
+          current.tags = next.tags;
+          current.version = next.version;
+          current.demo = next.demo;
+          current.category = next.category;
+          next.facts.forEach(
+              (key, value) -> {
+                if (Objects.equals(current.facts.get(key), before.facts.get(key)))
+                  current.facts.put(key, value);
+              });
+        }
+      }
+    }
+    if (current.cover.isBlank() && current.image.equals(before.image)) {
+      current.cover = next.cover;
+      current.image = next.image;
+    }
+    if (coverQueued(before) && !current.cover.isBlank()) resetRetry(current);
+    else retry(current, !failure.isBlank() ? failure : current.cover.isBlank() ? artwork : "");
+    if (current.cover.isBlank()) current.facts.put("cover", artwork);
+    else current.facts.remove("cover");
+  }
+
+  String customImage(String link) throws IOException {
+    var uri = safe(link);
+    try {
+      return Covers.fromPage(reader.request(uri.toString(), true));
+    } finally {
+      if (resumeAt(link) > System.currentTimeMillis()) db.change(PublicPages::saveCooldowns);
+    }
+  }
+
+  static void override(Card c, String data, String url) {
+    c.customCover = data;
+    c.customImage = url;
+    c.edited = true;
   }
 
   static String error(Exception e) {
@@ -158,6 +333,7 @@ final class Discovery implements AutoCloseable {
     }
     db.change(
         d -> {
+          saveCooldowns(d);
           var current = d.sources.get(s.url);
           if (current == null) return;
           s.paused = current.paused;
@@ -165,7 +341,7 @@ final class Discovery implements AutoCloseable {
           merge(d, list);
         });
     status.accept(
-        s.error.isEmpty() ? "Лента обновлена · " + list.size() : "Ошибка источника · " + s.error);
+        s.error.isEmpty() ? "Feed updated · " + list.size() : "Source error · " + s.error);
   }
 
   public void close() {

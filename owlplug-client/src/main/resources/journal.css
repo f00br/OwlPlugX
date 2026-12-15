@@ -1,0 +1,86 @@
+.journal {
+    -fx-background-color: #101116;
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 13px;
+    -fx-accent: #f9af77;
+    -fx-focus-color: #e49e66;
+    -fx-faint-focus-color: transparent;
+    -color-accent-fg: #f9af77;
+    -color-accent-emphasis: #de945c;
+    -color-accent-muted: #715139;
+    -color-accent-subtle: #372922;
+}
+.journal .label, .journal .button, .journal .toggle-button, .journal .check-box, .journal .tab-label {
+    -fx-text-fill: #e9e9ee;
+}
+.journal .ikonli-font-icon { -fx-icon-color: #d0d3de; }
+.journal .tab-pane > .tab-header-area .tab-header-background { -fx-background-color: #101116; -fx-border-color: transparent transparent #2b2d35 transparent; }
+.journal .tab-pane > .tab-header-area .tab { -fx-background-color: transparent; -fx-padding: 10 14 11 14; }
+.journal .tab .tab-label { -fx-text-fill: #b1b5c1; -fx-font-weight: bold; }
+.journal .tab:selected .tab-label { -fx-text-fill: #ffbc89; }
+.journal .tab-pane > .tab-header-area .tab:selected { -fx-border-width: 0 0 2 0; -fx-border-color: #f5ad79; }
+.journal .button, .journal .toggle-button, .journal .menu-button, .journal .combo-box-base,
+.journal .text-input {
+    -fx-background-color: #1d1f27;
+    -fx-background-insets: 0;
+    -fx-border-width: 1;
+    -fx-border-color: #30333e;
+    -fx-background-radius: 7;
+    -fx-border-radius: 7;
+    -fx-padding: 7 10;
+    -fx-text-fill: #f2f3fa;
+    -fx-prompt-text-fill: #969cad;
+}
+.journal .button, .journal .toggle-button, .journal .menu-button, .journal .combo-box-base { -fx-cursor: hand; }
+.journal .combo-box-base { -fx-padding: 0; }
+.journal .combo-box-base > .list-cell { -fx-padding: 7 9; -fx-text-fill: #e3e5ec; -fx-background-color: transparent; }
+.journal .combo-box-base > .arrow-button { -fx-padding: 0 9 0 4; }
+.journal .button:hover,.journal .menu-button:hover,.journal .toggle-button:hover,.journal .combo-box-base:hover {
+    -fx-background-color: #292c35;
+    -fx-border-color: #484c56;
+}
+.journal .text-input { -fx-background-color: #14151c; }
+.journal .text-input:focused, .journal .button:focused { -fx-border-color: #a97b5c; }
+.journal .text-area .content { -fx-background-color: #14151c; -fx-padding: 0; }
+.journal .button.gold { -fx-font-weight: bold; -fx-background-color: #f8b580; -fx-border-color: #ffbd8a; -fx-text-fill: #291b12; }
+.journal .button.gold:hover { -fx-background-color: #ffd0ab; }
+.journal .gold .ikonli-font-icon { -fx-icon-color: #291b12; }
+.journal .toggle-button:selected, .journal .button.lit { -fx-background-color: #382a23; -fx-border-color: #845838; -fx-text-fill:#ffbb83;}
+.journal .toggle-button:selected .ikonli-font-icon, .journal .lit .ikonli-font-icon, .journal .badges .ikonli-font-icon { -fx-icon-color: #ffc08b; }
+.journal .journal-title { -fx-font-weight: bold; -fx-font-size: 25px; -fx-text-fill: #f8f6f3; }
+.journal .count { -fx-background-color: #36281f; -fx-text-fill: #ffc293; -fx-background-radius: 20; -fx-padding: 3 9; -fx-font-weight: bold; }
+.journal .label.eyebrow { -fx-font-size: 11px; -fx-text-fill: #a6aaba; -fx-font-weight: bold; -fx-padding: 6 0 5 3; }
+.journal .label.muted { -fx-font-size: 12px; -fx-text-fill: #a6abbb; }
+.journal .scroll-pane,.journal .scroll-pane > .viewport,.journal .scroll-pane > .corner,
+.journal #library-gallery, .journal #library-cards { -fx-background-color: transparent; -fx-border-width: 0; -fx-padding: 0; }
+.journal .scroll-bar:vertical { -fx-background-color: transparent; -fx-pref-width: 9; }
+.journal .scroll-bar:vertical .thumb { -fx-background-color: #414552; -fx-background-radius: 8; }
+.journal .scroll-pane.inspector { -fx-background-color: #191b22; -fx-background-radius: 12; -fx-border-color: #2c2f38; -fx-border-radius: 12; -fx-border-width: 1; }
+.journal .detail-title { -fx-font-weight: bold; -fx-font-size: 18px; -fx-text-fill: #f7f4f0; }
+.journal .button.link-button { -fx-background-color: transparent; -fx-border-color: transparent; -fx-text-fill: #ffbd8c; -fx-padding: 2; }
+.journal .section-link { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 9 7; -fx-alignment: center-left; }
+.journal .section-link:current { -fx-background-color: #2f2623; -fx-border-color: #49332a; }
+.journal .section-link:current .label { -fx-text-fill: #ffc59a; -fx-font-weight: bold; }
+.journal #library-gallery .list-cell { -fx-background-color: transparent; -fx-padding: 0 0 10 0; -fx-border-width: 0; }
+.journal #library-cards .list-cell { -fx-background-color: transparent; -fx-padding: 9; -fx-border-color: #25272f; -fx-border-width: 0 0 1 0; }
+.journal #library-cards .list-cell:filled:hover { -fx-background-color: #1c1e26; }
+.journal #library-cards .list-cell:filled:selected { -fx-background-color:#322721; -fx-background-radius: 8; }
+.journal .button.find { -fx-background-color: #1b1d25; -fx-border-color: #2a2d37; -fx-background-radius: 11; -fx-border-radius: 11; -fx-alignment: center-left; -fx-padding: 8; }
+.journal .button.find:hover { -fx-background-color: #24262f; -fx-border-color: #51535e; }
+.journal .button.find:current { -fx-background-color: #292322; -fx-border-color: #f6af7a; }
+.journal .badges { -fx-background-color: #111116e8; -fx-padding: 4; -fx-background-radius: 6; }
+.journal .entry-name { -fx-font-size: 14px; -fx-font-weight: bold; -fx-text-fill: #f4f2f4; }
+.journal .kind { -fx-font-weight: bold; -fx-font-size: 11px; }
+.journal .hyperlink { -fx-text-fill: #faba8a; }
+
+
+.journal .menu-button { -fx-padding: 0; }
+.journal .menu-button > .label { -fx-padding: 7 5 7 9; }
+.journal .menu-button > .arrow-button { -fx-padding: 0 8 0 0; }
+
+.journal .card-actions > .button { -fx-padding: 7 7; }
+.journal .section-link .ikonli-font-icon { -fx-opacity: 0.92; }
+
+.journal .button.art-edit { -fx-padding: 5; -fx-background-color: #121319dd; -fx-border-color: #ffffff35; }
+.journal .button.art-edit:hover { -fx-background-color: #43332a; -fx-border-color: #f6af7a; }
+.journal .art-status { -fx-font-size: 11px; }

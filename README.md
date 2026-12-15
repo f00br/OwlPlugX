@@ -2,7 +2,7 @@
 
 A personal library and browser capture extension based on OwlPlug. Use the **personal/library** branch for this preview. The fork does not publish installers.
 
-[Первый запуск и Vivaldi](doc/first-run.ru.md) · [Build and validation](doc/validation.md) · [Source checks](doc/sources.md) · [Local MCP](agent/README.md) · [Plan](doc/library.md)
+[Using the journal and Vivaldi](doc/journal.md) · [Build and validation](doc/validation.md) · [Source checks](doc/sources.md) · [Local MCP](agent/README.md) · [Plan](doc/library.md)
 
 The upstream README follows. Its download links point to the original project.
 

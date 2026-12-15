@@ -1,21 +1,106 @@
 <!doctype html>
-<html lang="ru"><meta charset="utf-8"><title>OwlPlugX · Вкладки</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OwlPlugX · Browser capture</title>
 <style>
-body{max-width:900px;margin:5vh auto;background:#161922;color:#ebeff6;font:16px/1.5 system-ui;padding:0 20px}
-input,button{font:inherit;background:#242938;border:1px solid #414963;color:inherit;padding:8px 12px;border-radius:6px;margin:3px}
-button{cursor:pointer}button:hover,#send{background:#146754}label{display:block;padding:5px;overflow-wrap:anywhere}label:hover{background:#252a37}
-#items{max-height:45vh;overflow:auto}p{color:#a8bacd}#status{color:#88e8c3}
+:root{color-scheme:dark;--gold:#ffb479;--line:#34373f;--quiet:#a6abb7;--ink:#17191f}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 22% -25%,#382821,transparent 53%),#101115;color:#f4f1ee;font:15px/1.55 "Segoe UI",system-ui,sans-serif;min-height:100vh}
+main{margin:auto;max-width:990px;padding:clamp(20px,5vw,60px) 22px}
+header,.tools,.batch,.brand,.pick{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+header,.batch{justify-content:space-between}
+header{margin-bottom:25px;gap:20px}
+.brand{font-size:22px;font-weight:650;letter-spacing:-.65px;gap:12px}
+svg{color:var(--gold)}
+small{font-size:11px;letter-spacing:1.8px;text-transform:uppercase;color:var(--gold);font-weight:650}
+h1,h2,p{margin:0}
+h1{font-size:clamp(23px,3vw,30px);letter-spacing:-.7px;font-weight:600}
+h2{font-size:20px;font-weight:600;letter-spacing:-.3px}
+p{color:var(--quiet);margin:5px 0 16px}
+kbd,.counter{border:1px solid var(--line);font:13px/1.6 ui-monospace,monospace;border-radius:6px;padding:3px 8px;color:#e1ddd7}
+section{border:1px solid var(--line);border-radius:16px;padding:clamp(16px,3vw,28px);margin:16px 0;background:var(--ink)}
+section:first-of-type{background:linear-gradient(110deg,#211e1e,var(--ink) 62%)}
+input,button{background:#24262e;border:1px solid #40424c;color:inherit;font:inherit;border-radius:9px;padding:9px 15px;min-width:0;max-width:100%}
+input{background:#111319;flex:1 1 240px}
+input::placeholder{color:#979daa}
+input[type=checkbox]{accent-color:var(--gold);margin:0;flex:none;width:17px;height:17px}
+button{cursor:pointer;font-weight:550}
+button:not(:disabled):hover{background:#343640}
+button.primary{background:var(--gold);color:#26180e;border-color:transparent}
+button.primary:not(:disabled):hover{background:#ffca9e}
+button:disabled{opacity:.47;cursor:default}
+button.quiet{color:#c4c7ce;background:transparent;border-color:transparent}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+#status{font-size:14px;font-weight:550;color:var(--gold);margin-top:13px}
+#status[data-ready=true]{color:#91dfbf}
+#items{max-height:45vh;overflow:auto;margin:12px 0;scrollbar-color:#545762 transparent}
+.pick,.batch{padding:10px 8px;border-bottom:1px solid var(--line)}
+.pick{flex-wrap:nowrap;cursor:pointer;gap:14px}
+.pick:hover,.pick:has(:checked){background:#272423}
+.pick:has(:disabled){color:var(--quiet);cursor:default}
+.pick span{overflow-wrap:anywhere}
+.pick small{display:block;text-transform:none;color:var(--quiet);letter-spacing:0;font-size:13px;font-weight:400}
+#count{margin:12px 0 0;font-size:14px}
+#review{padding-top:18px}
+#queue:not(:empty){margin-top:16px}
+footer{font-size:13px;color:var(--quiet);text-align:center;margin-top:24px}
+[hidden]{display:none!important}
 </style>
-<h1>OwlPlugX</h1><p id="status"></p>
-<p>My Library → Данные → Создать новый код. Вставьте его один раз.</p>
-<input type="password" id="token" placeholder="Код подключения"><button id="pair">Подключить</button><button id="disconnect">Забыть код</button>
-<h2>Очередь на устройстве</h2>
-<button id="retry">Отправить повторно</button><button id="export">Экспорт JSON</button><div id="queue"></div>
-<h2>Импорт открытых вкладок</h2>
-<p>Список из всех доступных окон. Разрешение на вкладки запрашивается при нажатии. Спящие вкладки не открываются.</p>
-<button id="tabs">Import Open Tabs</button><button id="news">Видимые публикации</button>
-<input id="filter" placeholder="Фильтр по домену"><button id="all">Выбрать видимые</button><button id="none">Снять все</button>
-<p id="count"></p><div id="items"></div>
-<input id="note" placeholder="Зачем сохраняю"><button id="send">Сохранить выбранные</button>
-<p>Откат доставленной партии доступен в My Library → Импорт.</p>
-<script src="options.js"></script></html>
+</head>
+<body>
+<main>
+<header>
+  <div class="brand">
+    <svg width="38" height="38" viewBox="0 0 38 38" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
+      <path d="M3 12v9a16 16 0 0 0 32 0v-9M4 4l15 8L34 4M17 25l2 2 2-2"/>
+      <circle cx="12" cy="17" r="4"/><circle cx="26" cy="17" r="4"/>
+    </svg>
+    OwlPlugX
+  </div>
+  <div>Save this page <kbd>Alt + Shift + O</kbd></div>
+</header>
+<section>
+  <small>Browser capture</small>
+  <h1>Connect to your library</h1>
+  <p>Open OwlPlugX and choose My Library → Data → Create pairing code. Paste it here once.</p>
+  <form id="connect" class="tools">
+    <input type="password" aria-label="Pairing code" id="token" placeholder="Pairing code" autocomplete="off" spellcheck="false" maxlength="64">
+    <button class="primary" id="pair">Connect</button>
+    <button class="quiet" type="button" id="disconnect">Forget code</button>
+  </form>
+  <div id="status" role="status">Checking connection…</div>
+</section>
+<section>
+  <h2>Bring in your finds</h2>
+  <p>Review tabs across open windows. Tab access is temporary and sleeping tabs stay asleep.
+    To collect articles, right-click a page and choose “Collect visible posts”.</p>
+  <div class="tools">
+    <button id="tabs" class="primary">Import Open Tabs</button>
+    <button id="news">Review posts</button>
+  </div>
+  <p id="count" role="status"></p>
+  <div id="review" hidden>
+    <div class="tools">
+      <input id="filter" type="search" aria-label="Filter by domain or title" placeholder="Filter by domain or title">
+      <button id="all">Select visible</button><button id="none" class="quiet">Clear selection</button>
+    </div>
+    <div id="items"></div>
+    <div class="tools">
+      <input id="note" aria-label="Note" maxlength="2000" placeholder="Why save these? (optional)">
+      <button class="primary" id="send">Save selected</button>
+    </div>
+  </div>
+</section>
+<section>
+  <h2>Local queue &nbsp;<span class="counter" id="pending">0</span></h2>
+  <p id="delivery" role="status">Saved on this device until OwlPlugX confirms delivery.</p>
+  <div class="tools"><button id="retry">Retry now</button><button id="export">Export JSON</button></div>
+  <div id="queue"></div>
+</section>
+<footer>To undo an import, open My Library → Import in OwlPlugX.</footer>
+</main>
+<script src="options.js"></script>
+</body>
+</html>

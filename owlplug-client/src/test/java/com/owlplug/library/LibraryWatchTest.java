@@ -29,6 +29,6 @@ class LibraryWatchTest {
     item.title = "Firmware rev A";
     Watch.observe(c, item);
     assertEquals(3, c.rules.observations.size());
-    assertTrue(c.facts.get("watch").contains("ревизию"));
+    assertTrue(c.facts.get("watch").contains("revision"));
   }
 }

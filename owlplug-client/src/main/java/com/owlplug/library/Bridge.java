@@ -113,7 +113,7 @@ final class Bridge implements AutoCloseable {
               var n = new News();
               n.title = clean(row, "title", 500);
               n.url = row.path("url").asText();
-              n.source = "Vivaldi · вручную";
+              n.source = "Vivaldi · Manual capture";
               d.feed.putIfAbsent(key(n.url), n);
             }
           });
@@ -128,6 +128,15 @@ final class Bridge implements AutoCloseable {
       var item = items.get(i);
       row.title = clean(item, "title", 500);
       row.quote = clean(item, "quote", 3000);
+      String image = PublicPages.publicLink(item.path("image").asText(""));
+      if (!image.isEmpty()) {
+        try {
+          PublicPages.safe(image);
+          row.meta.put("pageImage", image);
+        } catch (IOException ignored) {
+          // An unsupported thumbnail must never block a valid page capture.
+        }
+      }
       row.note = clean(item, "note", 2000);
     }
     var saved = db.save(b);

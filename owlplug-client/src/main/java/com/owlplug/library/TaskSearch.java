@@ -7,58 +7,60 @@ import java.util.stream.*;
 final class TaskSearch {
   static final String[][] TOPICS = {
     {
-      "Гранулярная обработка",
+      "Granular processing",
       "grain granular granulation granulator grains microsound гранул зерн микро"
     },
     {
-      "Голос и вокал",
+      "Voice and vocals",
       "voice vocal vocals speech pitch formant singing голос вокал реч формант пени"
     },
     {
-      "Пэды и текстуры",
+      "Pads and textures",
       "pad pads drone drones ambient texture textures soundscape atmospheric evolving пэд пэды"
           + " атмосфер дрон текстур эмбиент"
     },
     {
-      "Реверберация",
+      "Reverb",
       "space spatial hall room impulse reverb reverberation verb помещение пространств реверб зал"
           + " импульс"
     },
     {
-      "Синтез",
-      "synth synthesizer wavetable oscillator additive modular синт осциллятор модульн волнов"
+      "Synthesis",
+      "synth synths synthesizer synthesiser wavetable oscillator additive modular синт осциллятор"
+          + " модульн волнов"
     },
     {
-      "Динамика",
+      "Dynamics",
       "compressor compression dynamics transient sidechain detector limiter ducking компресс"
           + " динамик сайдчейн детектор лимитер"
     },
     {
-      "Дисторшн и насыщение",
+      "Distortion and saturation",
       "saturation distortion drive tape analog warmth fuzz overdrive сатурац перегруз искажен лент"
           + " теплот"
     },
     {
-      "Эквализация",
+      "Equalization",
       "resonance filter eq equalizer spectral frequency tone резонанс фильтр эквалайз спектр частот"
     },
-    {"Ударные и ритм", "drum drums percussion beats kick snare rhythm ударн барабан ритм перкусс"},
     {
-      "Сэмплы и петли",
+      "Drums and rhythm", "drum drums percussion beats kick snare rhythm ударн барабан ритм перкусс"
+    },
+    {
+      "Samples and loops",
       "samples sampler loops loop kontakt stems multisample сэмп семпл петл луп библиотек"
     },
     {
-      "Звуковой дизайн",
+      "Sound design",
       "morph transform sound design foley sfx soundfx cinematic саунддизайн дизайн шум эффект кино"
     },
     {
-      "Модуляция и задержка",
-      "modulation delay chorus echo modulation flanger phaser модуляц задержк эх хорус"
+      "Modulation and delay", "modulation delay chorus echo flanger phaser модуляц задержк эх хорус"
     },
-    {"Стерео", "width stereo imaging panning spatial binaural стерео ширин панорам бинаурал"},
-    {"Гитара", "guitar acoustic pedal amp cabinet гитар акустическ кабинет педал"},
-    {"Фортепиано и клавиши", "piano keys keyboard organ пианино фортепиано клавиш орган"},
-    {"Реставрация", "denoise dehum declick restoration clean repair шумоподавлен реставрац очистк"}
+    {"Stereo", "width stereo imaging panning spatial binaural стерео ширин панорам бинаурал"},
+    {"Guitar", "guitar acoustic pedal amp cabinet гитар акустическ кабинет педал"},
+    {"Piano and keys", "piano keys keyboard organ пианино фортепиано клавиш орган"},
+    {"Restoration", "denoise dehum declick restoration clean repair шумоподавлен реставрац очистк"}
   };
   private final Map<String, double[]> vectors = new HashMap<>();
   private final double[] weights = new double[TOPICS.length];

@@ -1,22 +1,22 @@
-# Проверка источников 15 декабря 2026
+# Public source checks · 15 December 2026
 
-Ручной запуск сетевого клиента OwlPlugX с чистыми запросами. Число означает извлечённые заголовки со ссылками, максимум 40 за запрос. Проверены публичные страницы. Доступность зависит от сети и может меняться. Своя подписка создаётся только через «Источники». При ошибке доступен ручной сбор на открытой странице через расширение.
+The reader requested public pages without account cookies. Counts are parsed titles with links, capped at 40 per request. Availability varies. Add subscriptions in **Sources**. When a feed is unavailable, the browser extension can collect visible posts from the open page for review.
 
-| Источник | Адрес или канал | Результат |
+| Source | Channel | Observed result |
 |---|---|---|
-| AudioZ | https://audioz.download/rss.xml | Главная объявляет RSS, 40 публикаций. Стандартный HTML-селектор на главной дал 0. Используйте RSS. |
-| AudioSEX | https://audiosex.pro/forums/-/index.rss | 20 тем. Отдельно 20 в /forums/mixing-and-mastering.60/index.rss. Страницы постов сохраняются с якорем. |
-| KVR | https://www.kvraudio.com/news-feed.php | Каталог каналов. В /rss/ каналы kvr_news_top.rss, kvr_latestindb.rss и kvr_kvr-marketplace-offers.rss дали 27, 40, 40. Обзоры и отдельные форумы не проверены. |
-| Bedroom Producers Blog | https://bedroomproducersblog.com/feed/ | 16, главная 403 |
-| Synth Anatomy | https://synthanatomy.com/feed/ | 10, объявлен также /feed |
-| Gearnews | https://www.gearnews.com/feed/ | 9, обнаружен на главной |
-| CDM | https://cdm.link/feed/ | 10, обнаружен на главной |
-| Synthtopia | https://www.synthtopia.com/feed/ | 15, обнаружен на главной |
-| Plugin Boutique | https://www.pluginboutique.com/ | Главная и /feed/ дали 0. Ручной режим, требуется адаптер. |
-| ADSR | https://www.adsrsounds.com/feed/ | 10 статей. Цены магазина не подтверждены. |
-| Разработчик | https://www.ableton.com/en/blog/feeds/latest/ | 14, обнаружен на странице блога |
-| GitHub | https://github.com/DropSnorz/OwlPlug/releases.atom | 10 релизов, поддержан ввод owner/repo |
-| YouTube | https://www.youtube.com/ | Канал и Atom заблокированы проверкой DNS в тестовой сети. Сохранение прямых ссылок доступно. |
-| X и Instagram | https://x.com/ и https://www.instagram.com/ | Публичные страницы профиля без распознанных публикаций. Сохранение ссылок или совместимая лента. Адаптеры [X](https://docs.x.com/x-api/users/get-posts) и [Instagram Business Discovery](https://developers.facebook.com/docs/graph-api/reference/shadow-ig-user) проверены на искусственных JSON-ответах. DPAPI проверен с тестовым значением. Живой запрос с ключом не выполнялся. |
+| AudioZ | https://audioz.download/rss.xml | The homepage advertised RSS. The reader found 40 posts. The default homepage HTML selector gave zero. The journal can retrieve WebP images from lazy-loaded article markup. Intermittent 503 responses pause that host. |
+| AudioSEX | https://audiosex.pro/forums/-/index.rss | 20 threads. A mixing and mastering forum feed also returned 20. Post anchors survive capture. |
+| KVR | https://www.kvraudio.com/news-feed.php | The kvr_news_top.rss, kvr_latestindb.rss and kvr_kvr-marketplace-offers.rss channels under /rss/ yielded 27, 40 and 40. Reviews and individual forums were not tested. |
+| Bedroom Producers Blog | https://bedroomproducersblog.com/feed/ | 16 entries. Homepage returned 403. |
+| Synth Anatomy | https://synthanatomy.com/feed/ | 10 entries. /feed was also advertised. |
+| Gearnews | https://www.gearnews.com/feed/ | 9 entries, discovered on homepage. |
+| CDM | https://cdm.link/feed/ | 10 entries, discovered on homepage. |
+| Synthtopia | https://www.synthtopia.com/feed/ | 15 entries, discovered on homepage. |
+| Plugin Boutique | https://www.pluginboutique.com/ | Homepage and /feed/ yielded zero. Manual collection available. |
+| ADSR | https://www.adsrsounds.com/feed/ | 10 articles. Store pricing unverified. |
+| Developer | https://www.ableton.com/en/blog/feeds/latest/ | 14 entries, discovered on homepage. |
+| GitHub | https://github.com/DropSnorz/OwlPlug/releases.atom | 10 releases. The field accepts owner/repo. |
+| YouTube | https://www.youtube.com/ | DNS validation blocked the tested channel and Atom requests. Direct link saving works. |
+| X and Instagram | Public profiles | No recognized posts from profile HTML. Save a link or add a compatible feed. [X](https://docs.x.com/x-api/users/get-posts) and [Instagram Business Discovery](https://developers.facebook.com/docs/graph-api/reference/shadow-ig-user) adapters were tested with synthetic JSON. DPAPI used a test value. Live API queries with credentials remain untested. |
 
-Для дополнительной HTML-страницы укажите CSS-селектор ссылок и нажмите «Проверить». Для сложного источника добавьте преобразование адреса в Discovery.address, нормализацию в PublicPages.articles и тест с синтетическим ответом. Используйте общий транспорт. Не передавайте cookies, привилегии или ссылки установки. При отказе не очищайте историю.
+For additional HTML pages, provide an article link CSS selector and preview the results. Extend Discovery.address and PublicPages.articles with synthetic fixtures for complex sources. Keep the public transport checks, historical records and manual capture option.

@@ -21,14 +21,16 @@ final class FeedPane {
   final Discovery worker;
   final ListView<News> news = new ListView<>();
   final ListView<Source> sources = new ListView<>();
-  final TextField query = field("Название, автор или источник");
-  final CheckBox unread = new CheckBox("Непрочитанные"), hidden = new CheckBox("Скрытые");
-  final TextField address = field("URL блога, RSS, Atom или owner/repo"),
-      selector = field("CSS для ссылки на статью");
+  final TextField query = field("Search by title, author or source");
+  final CheckBox unread = new CheckBox("Unread only"), hidden = new CheckBox("Show hidden only");
+  final TextField address = field("Blog, RSS or Atom URL, or owner/repo"),
+      selector = field("Article link CSS selector (optional)");
   final ComboBox<String> presets = new ComboBox<>();
   final Spinner<Integer> minutes = new Spinner<>(15, 10080, 360, 15);
   final ComboBox<String> candidates = new ComboBox<>();
   final Label sample = wrap("");
+  private Map<String, String> savedIds = Map.of();
+  private long previewRequest;
 
   FeedPane(LibraryPane ui) {
     this.ui = ui;
@@ -39,9 +41,16 @@ final class FeedPane {
             message ->
                 Platform.runLater(
                     () -> {
-                      refresh();
+                      ui.backgroundRefresh();
                       ui.info.setText(message);
                     }));
+    worker.onArtwork(
+        (id, message) ->
+            Platform.runLater(
+                () -> {
+                  ui.artworkChanged(id);
+                  ui.info.setText(message);
+                }));
   }
 
   Button action(String name, Job job) {
@@ -49,23 +58,50 @@ final class FeedPane {
   }
 
   void refresh() {
-    String q = query.getText().toLowerCase(Locale.ROOT);
+    var snapshot = db.view();
+    savedIds = Library.index(snapshot);
+    String q = query.getText().strip().toLowerCase(Locale.ROOT);
     var items =
-        db.view().feed.values().stream()
+        snapshot.feed.values().stream()
             .filter(n -> n.hidden == hidden.isSelected() && (!unread.isSelected() || !n.read))
             .filter(
                 n ->
                     (n.title + " " + n.source + " " + n.author)
                         .toLowerCase(Locale.ROOT)
                         .contains(q))
-            .sorted(Comparator.comparing((News n) -> n.seen.substring(0, 16)).reversed())
+            .sorted(Comparator.comparing((News n) -> n.seen).reversed())
             .toList();
     news.getItems().setAll(items);
-    sources.getItems().setAll(db.view().sources.values());
+    sources.getItems().setAll(snapshot.sources.values());
+    if (items.isEmpty()) {
+      if (q.isEmpty() && !hidden.isSelected() && !unread.isSelected()) {
+        news.setPlaceholder(
+            wrap(
+                snapshot.sources.isEmpty()
+                    ? "Add a feed in Sources or collect visible posts with the browser extension."
+                    : "No posts yet. Check the connection status in Sources."));
+      } else {
+        news.setPlaceholder(
+            column(
+                wrap("No posts match these filters."),
+                action(
+                    "Clear filters",
+                    () -> {
+                      hidden.setSelected(false);
+                      unread.setSelected(false);
+                      query.clear();
+                      refresh();
+                    })));
+      }
+    }
   }
 
   void update() {
-    ui.info.setText("Идёт обновление источников…");
+    if (db.view().sources.values().stream().noneMatch(s -> !s.paused)) {
+      ui.info.setText("Add or resume a subscription in Sources to refresh the feed.");
+      return;
+    }
+    ui.info.setText("Refreshing sources…");
     worker.executor.execute(
         () -> {
           for (var s : db.view().sources.values())
@@ -73,7 +109,7 @@ final class FeedPane {
               try {
                 worker.refresh(s);
               } catch (IOException e) {
-                Platform.runLater(() -> ui.info.setText("Ошибка записи"));
+                Platform.runLater(() -> ui.info.setText("Could not save feed changes"));
               }
             }
         });
@@ -87,20 +123,36 @@ final class FeedPane {
     cells(
         news,
         n -> {
-          var title = heading((n.read ? "" : "●  ") + n.title);
+          var title = heading((n.read ? "" : "●  ") + (n.title.isBlank() ? n.url : n.title));
+          var saved = db.view().cards.get(savedIds.get(key(n.url)));
+          var saveButton = action(saved == null ? "Save" : "Saved", () -> save(n, false));
+          saveButton.setDisable(saved != null);
           var buttons =
               flow(
-                  action("Сохранить", () -> save(n, false)),
-                  action("Следить", () -> save(n, true)),
-                  action("Открыть", () -> open(n.url)),
+                  saveButton,
+                  saved != null && saved.watch
+                      ? action(
+                          "Stop watching",
+                          () -> {
+                            db.change(
+                                d -> {
+                                  var card = d.cards.get(saved.id);
+                                  card.watch = false;
+                                  card.edited = true;
+                                });
+                            ui.refresh();
+                            ui.info.setText("Removed from Watchlist · Still in My Library");
+                          })
+                      : action("Watch", () -> save(n, true)),
+                  action("Open", () -> open(n.url)),
                   action(
-                      n.read ? "Не прочитано" : "Прочитано",
+                      n.read ? "Mark unread" : "Mark read",
                       () -> {
                         db.change(d -> d.feed.get(key(n.url)).read = !n.read);
                         refresh();
                       }),
                   action(
-                      n.hidden ? "Вернуть" : "Скрыть",
+                      n.hidden ? "Restore" : "Hide",
                       () -> {
                         db.change(d -> d.feed.get(key(n.url)).hidden = !n.hidden);
                         refresh();
@@ -109,16 +161,20 @@ final class FeedPane {
           box.maxWidthProperty().bind(news.widthProperty().subtract(50));
           return box;
         });
-    news.setPlaceholder(
-        wrap("Добавьте ленту в «Источники» или соберите видимые новости через расширение."));
     VBox.setVgrow(news, Priority.ALWAYS);
-    return column(row(query, action("Обновить", this::update)), flow(unread, hidden), news);
+    return column(row(query, action("Refresh", this::update)), flow(unread, hidden), news);
   }
 
   void save(News n, boolean watch) throws IOException {
-    var b = db.preview(n.source, List.of(n.url));
-    b.rows.getFirst().title = n.title;
-    String id = db.save(b).rows.getFirst().card;
+    String existing = Library.index(db.view()).get(key(n.url));
+    final String id;
+    if (existing == null) {
+      var b = db.preview(n.source, List.of(n.url));
+      b.rows.getFirst().title = n.title;
+      id = db.save(b).rows.getFirst().card;
+    } else {
+      id = existing;
+    }
     db.change(
         d -> {
           d.feed.get(key(n.url)).read = true;
@@ -127,16 +183,17 @@ final class FeedPane {
             c.watch = true;
             c.edited = true;
           }
-          c.facts.put("published", n.date);
-          c.facts.put("discovered", n.seen);
+          if (!n.date.isBlank()) c.facts.putIfAbsent("published", n.date);
+          c.facts.putIfAbsent("discovered", n.seen);
         });
     ui.refresh();
-    ui.info.setText(watch ? "Сохранено · отслеживается" : "Сохранено");
+    ui.info.setText(watch ? "Saved to Watchlist" : "Saved");
   }
 
   void inspect() {
     String url = Discovery.address(address.getText()), css = selector.getText().strip();
-    sample.setText("Проверка…");
+    long request = ++previewRequest;
+    sample.setText("Looking for feeds…");
     candidates.getItems().clear();
     Thread.startVirtualThread(
         () -> {
@@ -149,15 +206,18 @@ final class FeedPane {
                 items.stream().limit(3).map(n -> n.title).collect(Collectors.joining("\n"));
             Platform.runLater(
                 () -> {
+                  if (request != previewRequest) return;
                   candidates.getItems().setAll(urls);
                   candidates.getSelectionModel().selectFirst();
-                  sample.setText("По введённому адресу найдено " + items.size() + "\n" + titles);
+                  sample.setText("Articles found · " + items.size() + "\n" + titles);
                 });
           } catch (Exception e) {
             Platform.runLater(
-                () ->
-                    sample.setText(
-                        Discovery.error(e) + " · попробуйте RSS или ручной сбор через Vivaldi"));
+                () -> {
+                  if (request != previewRequest) return;
+                  sample.setText(
+                      Discovery.error(e) + " · Try an RSS feed or collect posts in Vivaldi");
+                });
           }
         });
   }
@@ -176,11 +236,11 @@ final class FeedPane {
     }
     db.change(d -> created.forEach(s -> d.sources.putIfAbsent(s.url, s)));
     refresh();
-    ui.info.setText("Источников · " + db.view().sources.size());
+    ui.info.setText("Sources · " + db.view().sources.size());
   }
 
   Node setup() {
-    presets.setPromptText("Проверенные адреса");
+    presets.setPromptText("Suggested feeds");
     presets
         .getItems()
         .addAll(
@@ -197,41 +257,47 @@ final class FeedPane {
             "https://www.synthtopia.com/feed/",
             "https://www.adsrsounds.com/feed/");
     presets.setOnAction(e -> address.setText(presets.getValue()));
-    address
-        .textProperty()
-        .addListener(
-            (o, a, b) -> {
-              candidates.getItems().clear();
-              sample.setText("");
-            });
+    for (var input : List.of(address, selector))
+      input
+          .textProperty()
+          .addListener(
+              (o, a, b) -> {
+                previewRequest++;
+                candidates.getItems().clear();
+                sample.setText("");
+              });
     HBox.setHgrow(address, Priority.ALWAYS);
     candidates.setMaxWidth(440);
     presets.setMaxWidth(300);
-    candidates.setPromptText("Обнаруженные каналы");
+    candidates.setPromptText("Detected feeds");
     minutes.setPrefWidth(110);
     cells(
         sources,
         s -> {
           var box =
               column(
-                  wrap(s.url + "  ·  " + s.minutes + " мин"),
+                  heading(s.url),
                   wrap(
-                      "Успешно  "
-                          + s.success
+                      (s.social ? "Social API" : "Web feed")
+                          + "  ·  "
+                          + (s.paused ? "Paused" : "Every " + s.minutes + " min")),
+                  wrap(
+                      "Last success  "
+                          + (s.success.isEmpty() ? "Never" : s.success)
                           + "   "
                           + s.error
                           + (s.error.isBlank()
                               ? ""
-                              : " · проверьте адрес или выберите ручной сбор")),
+                              : " · Check the URL or collect posts in Vivaldi")),
                   flow(
                       action(
-                          s.paused ? "Продолжить" : "Пауза",
+                          s.paused ? "Resume" : "Pause",
                           () -> {
                             db.change(d -> d.sources.get(s.url).paused = !s.paused);
                             refresh();
                           }),
                       action(
-                          "Убрать подписку",
+                          "Unsubscribe",
                           () -> {
                             if (s.social) Files.deleteIfExists(Social.secret(db, s.url));
                             db.change(d -> d.sources.remove(s.url));
@@ -240,15 +306,17 @@ final class FeedPane {
           box.maxWidthProperty().bind(sources.widthProperty().subtract(52));
           return box;
         });
+    sources.setPlaceholder(
+        wrap("No subscriptions yet. Choose a suggested feed or paste a URL above."));
     VBox.setVgrow(sources, Priority.ALWAYS);
     return column(
-        flow(presets, new Label("Интервал, мин"), minutes),
-        row(address, action("Проверить", this::inspect)),
+        flow(presets, new Label("Interval (minutes)"), minutes),
+        row(address, action("Preview", this::inspect)),
         selector,
         flow(
             candidates,
             action(
-                "Подписаться",
+                "Subscribe",
                 () ->
                     add(
                         List.of(
@@ -258,21 +326,23 @@ final class FeedPane {
         sample,
         sources,
         flow(
-            action("Обновить", this::update),
-            action("Экспорт OPML", this::exportOpml),
-            action("Импорт OPML", this::importOpml),
+            action("Refresh", this::update),
+            action("Export OPML", this::exportOpml),
+            action("Import OPML", this::importOpml),
             action("X / Instagram API", this::social)));
   }
 
   void social() throws Exception {
     var dialog = new Dialog<ButtonType>();
     dialog.initOwner(ui.getScene().getWindow());
-    dialog.setHeaderText("Подключение API · Windows");
+    dialog.setHeaderText("Connect a social account · Windows");
     var provider = new ComboBox<String>();
     provider.getItems().setAll("X", "Instagram");
     provider.setValue("X");
-    var profile = field("@имя или адрес профиля");
-    var account = field("Ваш числовой Instagram Business ID");
+    var profile = field("@handle or profile URL");
+    var account = field("Instagram Business account ID (numeric)");
+    account.visibleProperty().bind(provider.valueProperty().isEqualTo("Instagram"));
+    account.managedProperty().bind(account.visibleProperty());
     var token = new PasswordField();
     token.setPromptText("Bearer token");
     dialog
@@ -280,9 +350,8 @@ final class FeedPane {
         .setContent(
             column(
                 wrap(
-                    "Только при наличии прав и доступной бесплатной квоты. После добавления"
-                        + " создаётся приостановленная подписка. Ключ хранится локально через"
-                        + " DPAPI."),
+                    "Use an authorized account with a free API quota. New subscriptions start"
+                        + " paused. Windows protects the token locally with DPAPI."),
                 provider,
                 profile,
                 account,
@@ -322,6 +391,7 @@ final class FeedPane {
             .select("outline[xmlUrl]")
             .eachAttr("xmlUrl");
     if (urls.size() <= 100
-        && ui.confirm("Добавить источники (" + urls.size() + ") и начать обновление?")) add(urls);
+        && ui.confirm("Subscribe to these sources (" + urls.size() + ") and start refreshing?"))
+      add(urls);
   }
 }

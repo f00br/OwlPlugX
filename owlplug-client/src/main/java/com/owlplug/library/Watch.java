@@ -48,7 +48,7 @@ final class Watch {
 
   static void observe(Card c, Card fresh) {
     if (!matches(c, fresh)) {
-      c.facts.put("watch", "Проверьте редакцию, модель и ревизию");
+      c.facts.put("watch", "Check the edition, model and revision");
       return;
     }
     var r = c.rules;
@@ -71,7 +71,7 @@ final class Watch {
           && !old.version.isEmpty()
           && !o.version.equals(old.version))
         c.history.add(
-            "Версия по данным страницы · "
+            "Version shown on page · "
                 + old.version
                 + " → "
                 + o.version
@@ -91,7 +91,7 @@ final class Watch {
           if (before.compareTo(after) != 0
               && (r.threshold.isBlank() || after.compareTo(new BigDecimal(r.threshold)) <= 0))
             c.history.add(
-                (before.compareTo(after) > 0 ? "Снижение цены" : "Новая цена")
+                (before.compareTo(after) > 0 ? "Price drop" : "New price")
                     + " · "
                     + o.price
                     + " "
@@ -101,11 +101,11 @@ final class Watch {
                     + " · "
                     + o.source);
         } catch (NumberFormatException invalid) {
-          c.facts.put("watch", "Нет числовой цены");
+          c.facts.put("watch", "No numeric price found");
         }
       }
       if (r.discussions && !o.last.isBlank() && !old.last.isBlank() && !o.last.equals(old.last))
-        c.history.add("Новая активность · " + o.time + " · " + o.last);
+        c.history.add("New activity · " + o.time + " · " + o.last);
       if (o.price.equals(old.price)
           && o.currency.equals(old.currency)
           && o.version.equals(old.version)
