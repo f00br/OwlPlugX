@@ -156,12 +156,12 @@ public class MainController extends BaseController {
     var registries = librarySlot.getContent();
     librarySlot.setContent(null);
     librarySlot.setContent(com.owlplug.library.LibraryPane.create(registries, pluginService));
+    navigateToMainTab(EXPLORE_TAB_INDEX);
     boolean firstLaunch = this.getPreferences().getBoolean(Prefs.App.FIRST_LAUNCH, true);
     if (!this.applicationMonitor.isPreviousExecutionSafelyTerminated()) {
       log.info("Previous execution not terminated safely, opening crash recovery dialog");
       crashRecoveryDialogController.show();
     } else if (firstLaunch) {
-      navigateToMainTab(EXPLORE_TAB_INDEX);
       this.getPreferences().putBoolean(Prefs.App.FIRST_LAUNCH, false);
       publisher.publishEvent(new PreferencesChangedEvent());
     }

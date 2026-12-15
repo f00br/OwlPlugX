@@ -17,6 +17,6 @@
 | Разработчик | https://www.ableton.com/en/blog/feeds/latest/ | 14, обнаружен на странице блога |
 | GitHub | https://github.com/DropSnorz/OwlPlug/releases.atom | 10 релизов, поддержан ввод owner/repo |
 | YouTube | https://www.youtube.com/ | Канал и Atom заблокированы проверкой DNS в тестовой сети. Сохранение прямых ссылок доступно. |
-| X и Instagram | https://x.com/ и https://www.instagram.com/ | Публичные страницы профиля без распознанных публикаций. Сохранение ссылок или совместимая лента. API не подключены. |
+| X и Instagram | https://x.com/ и https://www.instagram.com/ | Публичные страницы профиля без распознанных публикаций. Сохранение ссылок или совместимая лента. Адаптеры [X](https://docs.x.com/x-api/users/get-posts) и [Instagram Business Discovery](https://developers.facebook.com/docs/graph-api/reference/shadow-ig-user) проверены на искусственных JSON-ответах. DPAPI проверен с тестовым значением. Живой запрос с ключом не выполнялся. |
 
 Для дополнительной HTML-страницы укажите CSS-селектор ссылок и нажмите «Проверить». Для сложного источника добавьте преобразование адреса в Discovery.address, нормализацию в PublicPages.articles и тест с синтетическим ответом. Используйте общий транспорт. Не передавайте cookies, привилегии или ссылки установки. При отказе не очищайте историю.
