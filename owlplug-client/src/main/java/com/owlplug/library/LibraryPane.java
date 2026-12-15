@@ -33,6 +33,12 @@ public final class LibraryPane extends BorderPane {
   final ComboBox<Batch> batches = new ComboBox<>();
   final Label summary = new Label(), domains = new Label();
   final PluginService plugins;
+  final FeedPane discovery;
+  private Bridge receiver;
+  public void shutdown() {
+    if (receiver!=null) receiver.close();
+    discovery.worker.close();
+  }
   Batch draft;
   final VBox tools = new VBox(12);
 
@@ -52,8 +58,16 @@ public final class LibraryPane extends BorderPane {
     tabs.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
     tabs.getTabs().addAll(new Tab("Библиотека",collection()),new Tab("Импорт",importer()),
         new Tab("Данные",scroll(tools)),new Tab("Реестры OwlPlug",registries));
+    discovery=new FeedPane(this);
+    var watch=new Tab("Отслеживаю");
+    watch.setOnSelectionChanged(e->{
+      if(watch.isSelected()) Platform.runLater(()->{
+        tabs.getSelectionModel().select(0); filter.setValue("Отслеживаю"); results();
+      });
+    });
+    tabs.getTabs().addAll(2,List.of(new Tab("Лента",discovery.feed()),watch,new Tab("Источники",discovery.setup())));
     backups();
-    if (plugins!=null) browser();
+    if (plugins!=null) { browser(); discovery.worker.start(); }
     addEventFilter(KeyEvent.KEY_PRESSED,e->{
       if (e.isShortcutDown() && e.getCode()==KeyCode.F) {
         tabs.getSelectionModel().select(0); search.requestFocus(); search.selectAll(); e.consume();
@@ -160,7 +174,7 @@ public final class LibraryPane extends BorderPane {
         case "Установлено" -> !c.installed.isBlank();
         default -> filter.getValue().equals(c.status);
       };
-      if (ok && Arrays.stream(words).allMatch(c.searchable()::contains)) matches.add(c);
+      if (ok && Catalog.matches(c,search.getText())) matches.add(c);
     }
     if (sort.getSelectionModel().getSelectedIndex()==0) Collections.reverse(matches);
     if (sort.getSelectionModel().getSelectedIndex()==1) matches.sort(Comparator.comparing(Card::label,String.CASE_INSENSITIVE_ORDER));
@@ -183,7 +197,7 @@ public final class LibraryPane extends BorderPane {
     var state=new ComboBox<String>(); state.getItems().setAll("В библиотеке","Попробовать","Проверено","Архив");
     state.setValue(c.status.isEmpty()?"В библиотеке":c.status);
     nodes.addAll(heading(c.label()),wrap(String.join("  ",c.author,c.version,c.installed.isBlank()?"Установка не подтверждена":c.installed)),
-        wrap(c.description),wrap(c.quote),name,note,tags,project,flow(favorite,watch,owned),
+        wrap(c.category+" · "+c.facts.getOrDefault("titleOrigin","")+" "+c.facts.getOrDefault("versionHint","")),wrap(c.description),wrap(c.quote),name,note,tags,project,flow(favorite,watch,owned),
         flow(state,button("Сохранить",()->{
           db.change(d->{
             Card target=d.cards.get(c.id);
@@ -272,7 +286,7 @@ public final class LibraryPane extends BorderPane {
         if (!(getScene().getFocusOwner() instanceof TextInputControl)) refresh();
         info.setText("Данные получены из браузера · "+db.view().cards.size()+" записей");
       }));
-      Platform.setImplicitExit(true);
+      receiver=bridge;
       sceneProperty().addListener((o,old,scene)->{
         if (scene!=null) scene.windowProperty().addListener((obs,a,w)->{
           if (w!=null) w.addEventHandler(javafx.stage.WindowEvent.WINDOW_HIDDEN,e->bridge.close());
@@ -289,7 +303,13 @@ public final class LibraryPane extends BorderPane {
   }
   void backups() {
     tools.setPadding(new Insets(16));
-    tools.getChildren().addAll(heading("Резервные копии"),wrap("Профиль библиотеки  ·  "+db.root),
+    tools.getChildren().addAll(heading("Метаданные страниц"),
+        wrap("Публичные страницы запрашиваются без cookies. При включении обрабатываются также новые записи. Пауза действует после текущего запроса."),
+        flow(button("Начать / продолжить",()->{db.change(d->d.enrich=true); info.setText("Загрузка включена");}),
+             button("Пауза",()->{db.change(d->d.enrich=false); info.setText("Обработка приостановлена");}),
+             button("Повторить ошибки",()->db.change(d->{d.cards.values().stream().filter(c->!c.url.isEmpty() && !c.fetch.equals("OK")).forEach(c->c.fetch="pending");d.enrich=true;})),
+             button("Отменить",()->db.change(d->{d.enrich=false;d.cards.values().stream().filter(c->c.fetch.equals("pending")).forEach(c->c.fetch="cancelled");}))),
+        heading("Резервные копии"),wrap("Профиль библиотеки  ·  "+db.root),
         flow(button("Архив ZIP",()->{
           var target=choose(true,"OwlPlugX.zip"); if (target!=null) { db.archive(target); info.setText("Архив создан"); }
         }),button("JSON",()->export("library-export.json",db.portable())),button("CSV",()->export("library.csv",db.csv())),
@@ -306,6 +326,7 @@ public final class LibraryPane extends BorderPane {
         }));
   }
   void refresh() {
+    discovery.refresh();
     var history=new ArrayList<>(db.view().batches.values()); Collections.reverse(history);
     batches.getItems().setAll(history); batches.getSelectionModel().selectFirst();
     searches.getItems().setAll(db.view().searches.keySet()); results();

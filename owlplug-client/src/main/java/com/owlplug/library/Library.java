@@ -200,6 +200,7 @@ public final class Library {
           c.title=r.title;
           c.note=r.note;
           c.quote=r.quote;
+          Catalog.classify(c);
           d.cards.put(c.id,c);
           known.put(r.key,c.id);
           r.state="saved";

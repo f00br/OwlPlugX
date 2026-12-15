@@ -232,6 +232,8 @@ public class MainController extends BaseController {
 
   @PreDestroy
   private void destroy() {
+    var content = tabPaneContent.getTabs().get(EXPLORE_TAB_INDEX).getContent();
+    if (content instanceof com.owlplug.library.LibraryPane library) library.shutdown();
     this.taskRunner.close();
   }
 
