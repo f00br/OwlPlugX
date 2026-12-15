@@ -15,7 +15,7 @@ final class Catalog {
     GROUPS.put("голос вокал vocal voice речь", "vocal|voice|голос|вокал|реч");
     GROUPS.put(
         "пэд пэды pad атмосфера ambient texture", "\\bpads?\\b|пэд|атмосфер|ambient|texture");
-    GROUPS.put("синт synth синтезатор", "synth|синт|omnisphere|serum|wavetable");
+    GROUPS.put("синт synth синтезатор", "synth|синт(?!етич)|omnisphere|serum|wavetable");
     GROUPS.put("компрессор динамика dynamics compression compressor", "compress|компресс|динамик");
     GROUPS.put("реверберация пространство reverb", "reverb|реверб");
     GROUPS.put("звук дизайн sound design sfx", "sound design|sfx|foley|фоли");
