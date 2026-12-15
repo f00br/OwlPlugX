@@ -33,6 +33,10 @@ final class Discovery implements AutoCloseable {
     try {
       var page=fetch(c.url,null);
       metadata(next,page);
+      if (!next.image.isBlank()) {
+        try { next.cover=Covers.download(next.image); }
+        catch (IOException unavailable) { next.facts.put("cover","Недоступна"); }
+      }
     } catch(Exception e) { reason=error(e); }
     String failure=reason;
     db.change(d->{

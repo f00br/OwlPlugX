@@ -24,7 +24,7 @@ public final class Library {
   public static class Card {
     public String id = id(), title = "", url = "", note = "", quote = "", tags = "", project = "",
         saved = now(), author = "", description = "", version = "", image = "", demo = "", status = "",
-        fetch = "pending", updated = "", category = "", installed = "", document = "";
+        fetch = "pending", updated = "", category = "", installed = "", document = "", cover = "";
     public boolean edited, favorite, watch, owned;
     public Set<String> links = new LinkedHashSet<>(), components = new LinkedHashSet<>();
     public List<String> history = new ArrayList<>();

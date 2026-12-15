@@ -230,6 +230,14 @@ public class MainController extends BaseController {
     return button;
   }
 
+  @org.springframework.context.event.EventListener
+  public void onScan(com.owlplug.plugin.events.PluginScanCompletedEvent event) {
+    javafx.application.Platform.runLater(() -> {
+      if (tabPaneContent != null && tabPaneContent.getTabs().get(EXPLORE_TAB_INDEX).getContent()
+          instanceof com.owlplug.library.LibraryPane library) library.syncInstalled(false);
+    });
+  }
+
   @PreDestroy
   private void destroy() {
     var content = tabPaneContent.getTabs().get(EXPLORE_TAB_INDEX).getContent();

@@ -26,6 +26,9 @@ public final class LibraryPane extends BorderPane {
   final TextField search = field("Поиск по названию, задаче, заметкам или ссылке   ·   Ctrl+F");
   final ComboBox<String> filter = new ComboBox<>(), sort = new ComboBox<>(), searches = new ComboBox<>();
   final ListView<Card> list = new ListView<>();
+  final TilePane tiles=new TilePane(10,10);
+  final ToggleButton grid=new ToggleButton("Сетка");
+  final StackPane catalog=new StackPane();
   final VBox details = new VBox(10);
   final TextArea input = new TextArea();
   final TextField workspace = field("Название пространства");
@@ -67,6 +70,11 @@ public final class LibraryPane extends BorderPane {
     });
     tabs.getTabs().addAll(2,List.of(new Tab("Лента",discovery.feed()),watch,new Tab("Источники",discovery.setup())));
     backups();
+    if(plugins!=null) tools.getChildren().addAll(new Separator(),heading("Плагины"),
+        wrap("Используется последний индекс Plugins. Компоненты без устойчивого идентификатора пропускаются."),
+        flow(button("Перепроверить связи",()->syncInstalled(false)),button("Добавить из индекса",()->{
+          if(confirm("Создать карточки активных компонентов из индекса?")) syncInstalled(true);
+        })));
     if (plugins!=null) { browser(); discovery.worker.start(); }
     addEventFilter(KeyEvent.KEY_PRESSED,e->{
       if (e.isShortcutDown() && e.getCode()==KeyCode.F) {
@@ -150,10 +158,17 @@ public final class LibraryPane extends BorderPane {
       body.maxWidthProperty().bind(list.widthProperty().subtract(42)); return body;
     });
     list.getSelectionModel().selectedItemProperty().addListener((o,a,b)->show(b));
-    var split=new SplitPane(list,scroll(details)); split.setDividerPositions(.56);
+    var gallery=scroll(tiles);
+    tiles.setPadding(new Insets(6));
+    tiles.setPrefTileWidth(186);
+    catalog.getChildren().addAll(list,gallery);
+    list.visibleProperty().bind(grid.selectedProperty().not());
+    gallery.visibleProperty().bind(grid.selectedProperty());
+    grid.setOnAction(e->results());
+    var split=new SplitPane(catalog,scroll(details)); split.setDividerPositions(.56);
     details.setPadding(new Insets(14)); VBox.setVgrow(split,Priority.ALWAYS);
     return column(row(search,button("Вставить ссылки",this::paste)),
-        flow(filter,sort,searches,button("+ Подборка",()->{
+        flow(grid,filter,sort,searches,button("+ Подборка",()->{
           String q=search.getText().strip();
           if (!q.isEmpty()) { db.change(d->d.searches.put(q,q)); refresh(); }
         }),button("★ Выбранные",()->{
@@ -181,12 +196,34 @@ public final class LibraryPane extends BorderPane {
     list.getItems().setAll(matches);
     if (current!=null && matches.contains(db.view().cards.get(current.id))) list.getSelectionModel().select(db.view().cards.get(current.id));
     else list.getSelectionModel().selectFirst();
+    tiles.getChildren().clear();
+    if (grid.isSelected()) for(Card c:matches) {
+      var tile=button("",()->list.getSelectionModel().clearAndSelect(list.getItems().indexOf(c)));
+      var title=wrap(c.label()); title.setMaxWidth(154); title.setMaxHeight(44);
+      var image=c.cover.isBlank()?heading(c.category):Covers.image(c.cover,154);
+      var frame=new StackPane(image); frame.setPrefSize(154,96);
+      var tag=new Label(c.facts.getOrDefault("domain",c.author));tag.setMaxWidth(154);
+      tag.setOpacity(.68);
+      tile.setGraphic(new VBox(6,frame,title,tag));tile.setPrefSize(182,210);
+      tiles.getChildren().add(tile);
+    }
     if (matches.isEmpty()) show(null);
     info.setText("Найдено "+matches.size()+"  ·  В библиотеке "+db.view().cards.size());
   }
   void show(Card c) {
     var nodes=details.getChildren(); nodes.clear();
     if (c==null) { nodes.add(wrap("Выберите запись для просмотра и редактирования.")); return; }
+    if (!c.cover.isBlank()) nodes.add(Covers.image(c.cover,250));
+    if (!search.getText().isBlank()) {
+      var fields=new ArrayList<String>();
+      for(String word:search.getText().toLowerCase(Locale.ROOT).split(" ")) {
+        if (word.isBlank()) continue;
+        if(c.note.toLowerCase(Locale.ROOT).contains(word)) fields.add("заметка");
+        if(c.title.toLowerCase(Locale.ROOT).contains(word)) fields.add("название");
+        if(c.tags.toLowerCase(Locale.ROOT).contains(word)) fields.add("теги");
+      }
+      nodes.add(wrap("Совпадение · "+(fields.isEmpty()?"контекст и связанные термины":String.join(", ",new LinkedHashSet<>(fields)))));
+    }
     var name=field("Название"); name.setText(c.title);
     var note=new TextArea(c.note); note.setWrapText(true); note.setPrefRowCount(3); note.setPromptText("Зачем сохранил");
     var tags=field("Теги, звучание, применение"); tags.setText(c.tags);
@@ -210,7 +247,9 @@ public final class LibraryPane extends BorderPane {
       var link=new Hyperlink(url); link.setWrapText(true); link.setOnAction(e->open(url)); nodes.add(link);
     }
     if (!c.demo.isBlank()) nodes.add(button("Демо",()->open(c.demo)));
+    if(plugins!=null) nodes.add(button("Связать с компонентом…",()->bindComponent(c)));
     var log=new VBox(6,wrap(c.saved+" · "+c.fetch));
+    c.facts.forEach((k,v)->{ if(!v.isBlank()) log.getChildren().add(wrap(k+" · "+v)); });
     for (Batch b:db.view().batches.values()) for (Row r:b.rows)
       if (r.card.equals(c.id)) log.getChildren().add(wrap(b.name+"  "+b.time+"\n"+r.title+" "+r.quote+" "+r.note));
     for (String entry:c.history) log.getChildren().add(wrap(entry));
@@ -277,6 +316,30 @@ public final class LibraryPane extends BorderPane {
       +" · Уже есть "+counts.getOrDefault("existing",0L)+" · Проблемы "+(counts.getOrDefault("invalid",0L)+counts.getOrDefault("private",0L)));
     domains.setText("Доменов "+hosts.size()+"   "+String.join("   ",hosts.stream().limit(6).toList()));
     domains.setTooltip(new Tooltip(String.join("\n",hosts)));
+  }
+  public void syncInstalled(boolean create) {
+    if(!create && db.view().cards.values().stream().noneMatch(c->!c.components.isEmpty())) return;
+    Thread.startVirtualThread(()->{
+      try {
+        var components=Installed.snapshot(plugins.getAllPlugins());
+        db.backup(true);
+        db.change(d->Installed.sync(d,components,create));
+        Platform.runLater(()->{refresh();info.setText("Компонентов в индексе · "+components.size());});
+      } catch(Exception e) {Platform.runLater(()->info.setText("Индекс недоступен")); }
+    });
+  }
+  void bindComponent(Card c) {
+    var all=Installed.snapshot(plugins.getAllPlugins());
+    var available=all.stream().filter(p->!p.key().isEmpty() && p.active()).toList();
+    if (available.isEmpty()) {info.setText("Нет распознанных компонентов в индексе Plugins");return;}
+    var choice=new ChoiceDialog<>(available.getFirst(),available);
+    choice.setHeaderText("Связать компонент с этой карточкой");
+    choice.initOwner(getScene().getWindow());
+    choice.showAndWait().ifPresent(component->run(()->{
+      if(db.view().cards.values().stream().anyMatch(x->!x.id.equals(c.id)&&x.components.contains(component.key()))
+          && !confirm("Перенести связь с другой карточки?")) return;
+      db.change(d->Installed.link(d,c.id,component,all)); refresh();
+    }));
   }
   void browser() {
     var state=new Label();

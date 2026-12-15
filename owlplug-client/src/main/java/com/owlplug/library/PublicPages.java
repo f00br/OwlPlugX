@@ -72,6 +72,9 @@ final class PublicPages {
     NEXT.put(host,System.currentTimeMillis()+1600);
   }
   static Page fetch(String url,Source state) throws IOException {
+    return request(url,state,false);
+  }
+  static Page request(String url,Source state,boolean image) throws IOException {
     URI u=safe(url);
     for (int hop=0;hop<=4;hop++) {
       String host=u.getHost();
@@ -95,7 +98,7 @@ final class PublicPages {
             String type=header(r,"Content-Type").toLowerCase(Locale.ROOT);
             byte[] bytes={};
             if (r.getCode()==200) {
-              if (!type.matches("(text/html|application/(rss\\+xml|atom\\+xml|xml|xhtml\\+xml)|text/xml|application/json)(;.*)?") || r.getEntity()==null) {
+              if (r.getEntity()==null || (image ? !type.matches("image/(png|jpeg|gif)(;.*)?") : !type.matches("(text/html|application/(rss\\+xml|atom\\+xml|xml|xhtml\\+xml)|text/xml|application/json)(;.*)?"))) {
                 req.cancel(); throw new IOException("unsupported response");
               }
               bytes=r.getEntity().getContent().readNBytes(3_000_001);
